@@ -1,5 +1,10 @@
 <?php
 
+use App\Models\User;
+use Database\Seeders\InventarisSeeder;
+use Database\Seeders\PeminjamanSeeder;
+use Database\Seeders\PenggunaSeeder;
+use Database\Seeders\UnitKerjaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,6 +22,11 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Tes alur peminjaman memakai data contoh yang sama dengan `php artisan db:seed`.
+pest()->beforeEach(function () {
+    $this->seed([UnitKerjaSeeder::class, PenggunaSeeder::class, InventarisSeeder::class, PeminjamanSeeder::class]);
+})->in('Feature/Peminjaman');
 
 /*
 |--------------------------------------------------------------------------
@@ -44,7 +54,10 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Pegawai contoh (test@example.com) pemilik pengajuan PGJ-2026-0005/0008/0010/0012/0014/0015.
+ */
+function pegawaiContoh(): User
 {
-    // ..
+    return User::where('email', 'test@example.com')->firstOrFail();
 }

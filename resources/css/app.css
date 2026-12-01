@@ -9,7 +9,34 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    /* Desain Figma "Desain Sistem Peminjaman Inventaris OTBAN III" (halaman MOCKUP) memakai Inter. */
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Token warna dari Figma */
+    --color-otban-ink: #0b1a4a;        /* judul halaman */
+    --color-otban-text: #0f172a;       /* teks isi */
+    --color-otban-muted: #475569;      /* header tabel, teks sekunder */
+    --color-otban-link: #102a83;       /* tautan & aksi */
+    --color-otban-page: #f5f6fa;       /* latar halaman */
+    --color-otban-line: #e9edf3;       /* tepi kartu */
+    --color-otban-row: #f8fafc;        /* baris tabel selang-seling */
+    --color-otban-gold: #c9a54c;       /* indikator menu aktif */
+    --color-otban-nav: #b4c0dc;        /* menu sidebar tidak aktif */
+    --color-otban-sidebar-from: #0b1a4a;
+    --color-otban-sidebar-to: #132f7c;
+    --color-otban-navy: #1e3a8a;       /* aksen kartu 1 */
+    --color-otban-teal: #0f766e;       /* aksen kartu 2 */
+    --color-otban-bronze: #a16207;     /* aksen kartu 3 */
+    --color-otban-berry: #9d174d;      /* aksen kartu 4 */
+
+    --shadow-otban-card: 0px 8px 24px 0px rgba(15, 23, 42, 0.06), 0px 1px 2px 0px rgba(15, 23, 42, 0.04);
+    --shadow-otban-header: 0px 1px 0px 0px rgba(15, 23, 42, 0.06), 0px 4px 12px 0px rgba(15, 23, 42, 0.04);
+    --shadow-otban-button: 0px 2px 6px 0px rgba(16, 42, 131, 0.25);
+
+    /* Alias lama (dipakai tema Flux) */
+    --color-navy-100: #d6e2f5;
+    --color-navy-500: #2f5fa8;
+    --color-navy-800: #102a83;
 
     --color-zinc-50: #fafafa;
     --color-zinc-100: #f5f5f5;
@@ -23,16 +50,16 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
+    --color-accent: var(--color-navy-800);
+    --color-accent-content: var(--color-navy-800);
     --color-accent-foreground: var(--color-white);
 }
 
 @layer theme {
     .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent: var(--color-navy-500);
+        --color-accent-content: var(--color-navy-100);
+        --color-accent-foreground: var(--color-white);
     }
 }
 
@@ -64,3 +91,97 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* ---- Komponen visual dari desain Figma ---- */
+
+/* Tombol utama bergradasi biru tua (btnPrimary). Dipasang pada <flux:button variant="primary" class="btn-otban">. */
+@utility btn-otban {
+    background-image: linear-gradient(167deg, #1f3b99 0%, #0b1f63 71%);
+    box-shadow: var(--shadow-otban-button);
+    border-color: transparent;
+    border-radius: 8px;
+}
+
+/* Kartu putih bertepi tipis dengan bayangan lembut. */
+@utility card-otban {
+    background-color: var(--color-white);
+    border: 1px solid var(--color-otban-line);
+    border-radius: 12px;
+    box-shadow: var(--shadow-otban-card);
+}
+
+/* Tabel bergaya Figma: header abu-abu muda, garis pemisah kolom, baris selang-seling. Dipasang pada <table>. */
+@utility table-otban {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+    white-space: nowrap;
+
+    & th {
+        background-color: var(--color-otban-row);
+        color: var(--color-otban-muted);
+        font-weight: 600;
+        text-align: left;
+        padding: 12px 10px;
+        border-bottom: 1px solid var(--color-otban-line);
+    }
+    & td {
+        color: var(--color-otban-text);
+        padding: 17px 10px;
+        background-color: var(--color-white);
+    }
+    & th + th,
+    & td + td {
+        border-left: 1px solid var(--color-otban-line);
+    }
+    & tbody tr:nth-child(even) td {
+        background-color: var(--color-otban-row);
+    }
+}
+
+/* Tautan aksi di tabel ("Detail"). */
+@utility link-otban {
+    color: var(--color-otban-link);
+    font-weight: 600;
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+/* Input/select bergaya Figma: tinggi 42px, tepi #cbd5e1, radius 8px. */
+@utility input-otban {
+    height: 42px;
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background-color: var(--color-white);
+    padding-inline: 12px;
+    font-size: 13px;
+    color: var(--color-otban-text);
+    &::placeholder {
+        color: #94a3b8;
+    }
+    &:focus {
+        outline: 2px solid color-mix(in oklab, var(--color-otban-link) 40%, transparent);
+        outline-offset: 1px;
+        border-color: var(--color-otban-link);
+    }
+}
+
+/* Label form: semibold 13px. */
+@utility label-otban {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-otban-text);
+}
+
+/* Judul bagian: 22px semibold. */
+@utility section-title-otban {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    color: #111c3d;
+}

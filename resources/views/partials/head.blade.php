@@ -12,4 +12,5 @@
 @fonts
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
-@fluxAppearance
+{{-- Desain Figma hanya mode terang, sehingga @fluxAppearance (mode gelap otomatis) tidak dipakai. --}}
+<style>[x-cloak] { display: none !important; }</style>

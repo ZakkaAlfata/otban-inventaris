@@ -3,12 +3,15 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 use Livewire\Livewire;
 
@@ -49,6 +52,32 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+        Fortify::authenticateUsing($this->autentikasiNipAtauEmail(...));
+    }
+
+    /**
+     * Login dengan NIP atau email (SKPL wireframe 5.2.1). Akun nonaktif ditolak walaupun password benar.
+     *
+     * @throws ValidationException
+     */
+    private function autentikasiNipAtauEmail(Request $request): ?User
+    {
+        $login = Str::lower(trim($request->string(Fortify::username())->toString()));
+        $kolom = ctype_digit($login) ? 'nip' : 'email';
+
+        $user = User::query()->where($kolom, $login)->first();
+
+        if (! $user || ! Hash::check($request->string('password')->toString(), $user->password)) {
+            return null;
+        }
+
+        if (! $user->aktif) {
+            throw ValidationException::withMessages([
+                Fortify::username() => 'Akun Anda dinonaktifkan. Hubungi Pengelola Inventaris.',
+            ]);
+        }
+
+        return $user;
     }
 
     /**

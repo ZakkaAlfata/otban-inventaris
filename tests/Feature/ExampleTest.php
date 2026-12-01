@@ -1,7 +1,12 @@
 <?php
 
-test('returns a successful response', function () {
-    $response = $this->get(route('home'));
+test('halaman utama mengarahkan ke login', function () {
+    $this->get(route('home'))->assertRedirect('/login');
+});
 
-    $response->assertOk();
+test('halaman login menampilkan identitas OTBAN III', function () {
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('Otoritas Bandar Udara Wilayah III')
+        ->assertSee('Lupa password? Hubungi bagian Pengelola Inventaris');
 });
