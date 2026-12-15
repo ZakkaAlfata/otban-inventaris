@@ -319,6 +319,13 @@ test('reset hanya memulihkan data demo dan mempertahankan transaksi operasional'
         'inventaris_id' => $inventarisNyata->id,
     ]);
 
+    // Simulasikan inventaris operasional yang kebetulan memakai ID fixture demo.
+    $inventarisIdBentrok = Inventaris::query()->findOrFail(5);
+    $inventarisIdBentrok->forceFill([
+        'nama' => 'Kamera dokumentasi operasional',
+        'is_demo' => false,
+    ])->save();
+
     DemoData::reset();
 
     expect($peminjamanNyataPadaInventarisDemo->fresh())->not->toBeNull();
@@ -331,6 +338,17 @@ test('reset hanya memulihkan data demo dan mempertahankan transaksi operasional'
     expect($inventarisNyata->fresh())
         ->nama->toBe('Printer operasional')
         ->is_demo->toBeFalse();
+    expect($inventarisIdBentrok->fresh())
+        ->nama->toBe('Kamera dokumentasi operasional')
+        ->is_demo->toBeFalse();
+    expect(Peminjaman::query()
+        ->where('inventaris_id', $inventarisDemo->id)
+        ->where('is_demo', true)
+        ->exists())->toBeFalse();
+    expect(Peminjaman::query()
+        ->where('inventaris_id', $inventarisIdBentrok->id)
+        ->where('is_demo', true)
+        ->exists())->toBeFalse();
     expect(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])
         ->toBe(StatusPeminjaman::Menunggu);
 });
