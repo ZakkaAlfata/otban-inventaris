@@ -28,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read JenisInventaris $jenis
  */
-#[Fillable(['kode', 'nama', 'jenis_inventaris_id', 'lokasi', 'jumlah_total', 'jumlah_tidak_layak', 'kondisi', 'status', 'aktif', 'is_demo'])]
+#[Fillable(['kode', 'nama', 'jenis_inventaris_id', 'lokasi', 'jumlah_total', 'jumlah_tidak_layak', 'kondisi', 'status', 'aktif'])]
 class Inventaris extends Model
 {
     /** @use HasFactory<InventarisFactory> */
