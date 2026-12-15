@@ -362,7 +362,8 @@ final class DemoData
      */
     public static function reset(): void
     {
-        abort_if(app()->isProduction(), 404);
+        abort_unless(app()->environment(['local', 'testing']), 404);
+        Peran::wajib(Peran::Pengelola);
 
         DB::transaction(function (): void {
             Peminjaman::query()->delete();
