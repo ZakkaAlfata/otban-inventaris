@@ -295,7 +295,28 @@ test('pegawai tidak dapat mengunduh laporan', function () {
     $this->get(route('laporan.unduh', ['format' => 'excel']))->assertForbidden();
 });
 
-test('reset data contoh mengembalikan kondisi awal', function () {
+test('reset data contoh hanya dapat dijalankan Pengelola di lingkungan lokal', function () {
+    $pegawai = User::where('email', 'test@example.com')->firstOrFail();
+    $this->actingAs($pegawai)
+        ->post(route('data-contoh.reset'))
+        ->assertForbidden();
+
+    $this->get('/dashboard')->assertDontSee('Reset data contoh');
+
+    // Lapisan layanan juga harus menolak akses langsung, bukan hanya melalui route.
+    expect(fn () => DemoData::reset())->toThrow(HttpException::class);
+
+    $atasan = User::where('email', 'siti@otban3.go.id')->firstOrFail();
+    $this->actingAs($atasan)
+        ->post(route('data-contoh.reset'))
+        ->assertForbidden();
+
+    $this->get('/dashboard')->assertDontSee('Reset data contoh');
+
+    $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+    $this->actingAs($pengelola);
+    $this->get('/dashboard')->assertSee('Reset data contoh');
+
     DemoData::ubahPeminjaman('PGJ-2026-0015', ['status' => StatusPeminjaman::Dibatalkan]);
     $this->post(route('data-contoh.reset'))->assertRedirect(route('dashboard'));
 
