@@ -35,7 +35,6 @@ class PeminjamanSeeder extends Seeder
             }
 
             $peminjaman->fill([
-                'is_demo' => true,
                 'pemohon_id' => $pemohon->id,
                 'unit_kerja_id' => $pemohon->unit_kerja_id,
                 'inventaris_id' => $baris['inventaris_id'],
@@ -63,7 +62,8 @@ class PeminjamanSeeder extends Seeder
                 'terlambat_menit' => $baris['terlambat_menit'] ?? null,
                 'dibatalkan_oleh' => $baris['dibatalkan_oleh'] ?? null,
                 'dibatalkan_pada' => $baris['dibatalkan_pada'] ?? null,
-            ])->save();
+            ]);
+            $peminjaman->forceFill(['is_demo' => true])->save();
 
             $peminjaman->riwayatStatus()->delete();
             $this->catatRiwayat($peminjaman, $baris, $pengguna[self::PEMUTUS]->id, $pengguna[self::PETUGAS]->id);
