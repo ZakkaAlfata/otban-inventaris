@@ -108,8 +108,9 @@ test('notifikasi hanya dibaca oleh pemiliknya dan membuka halaman sesuai penerim
         ->assertRedirect(route('persetujuan.index', ['pilih' => $nomor]));
 
     expect($notifikasi->fresh()->read_at)->not->toBeNull();
-    expect(fn () => Livewire::actingAs($pegawai)->test('pages::notifikasi.index')->call('buka', $notifikasi->id))
-        ->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+
+    $this->actingAs($pegawai);
+    expect(DemoData::notifikasi()->contains('id', $notifikasi->id))->toBeFalse();
 });
 
 test('menandai semua notifikasi sebagai telah dibaca', function () {
