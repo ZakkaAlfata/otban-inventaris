@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Peran;
 use App\Http\Controllers\UnduhLaporanController;
 use App\Support\DemoData;
 use Illuminate\Support\Facades\Route;
