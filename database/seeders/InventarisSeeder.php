@@ -41,7 +41,7 @@ class InventarisSeeder extends Seeder
             $inventaris = Inventaris::query()->find($id);
 
             // Jangan menimpa inventaris operasional yang kebetulan memakai ID fixture.
-            if ($inventaris && ! $inventaris->is_demo) {
+            if ($inventaris !== null && $inventaris->is_demo === false) {
                 continue;
             }
 
