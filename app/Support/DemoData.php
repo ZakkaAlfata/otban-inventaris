@@ -359,6 +359,12 @@ final class DemoData
      */
     private static function kirimNotifikasi(iterable $penerima, PeminjamanStatusNotification $notifikasi): void
     {
+        $isDemo = Peminjaman::query()
+            ->where('nomor', $notifikasi->nomor)
+            ->value('is_demo');
+
+        $notifikasi->tandaiSebagaiDemo($isDemo === true || $isDemo === 1);
+
         foreach ($penerima as $pengguna) {
             $pengguna->notify($notifikasi);
         }
@@ -519,6 +525,7 @@ final class DemoData
         Peran::wajib(Peran::Pengelola);
 
         DB::transaction(function (): void {
+            DB::table('notifications')->where('data->is_demo', true)->delete();
             Peminjaman::query()->where('is_demo', true)->delete();
 
             foreach ([InventarisSeeder::class, PeminjamanSeeder::class] as $seeder) {
