@@ -5,8 +5,8 @@ namespace Database\Seeders;
 use App\Enums\KondisiInventaris;
 use App\Enums\StatusInventaris;
 use App\Models\Inventaris;
-use App\Models\Peminjaman;
 use App\Models\JenisInventaris;
+use App\Models\Peminjaman;
 use Illuminate\Database\Seeder;
 
 /**
