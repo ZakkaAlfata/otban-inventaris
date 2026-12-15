@@ -104,7 +104,7 @@ test('atasan juga memutus pengajuan miliknya sendiri', function () {
         ->call('tolak')
         ->assertHasNoErrors();
 
-    expect(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])->toBe(StatusPeminjaman::Ditolak);
+    expect(DemoData::peminjamanByNomor('PGJ-2026-0022')['status'])->toBe(StatusPeminjaman::Ditolak);
 });
 
 test('pengelola mencatat penyerahan lalu pengembalian terlambat', function () {
