@@ -6,6 +6,13 @@ use Illuminate\Notifications\Notification;
 
 class PeminjamanStatusNotification extends Notification
 {
+    private bool $isDemo = false;
+
+    public function tandaiSebagaiDemo(bool $isDemo): void
+    {
+        $this->isDemo = $isDemo;
+    }
+
     /**
      * @param  array<string, int|string>  $routeParameters
      */
@@ -26,7 +33,7 @@ class PeminjamanStatusNotification extends Notification
     }
 
     /**
-     * @return array{judul: string, pesan: string, nomor: string, url: string}
+     * @return array{judul: string, pesan: string, nomor: string, url: string, is_demo: bool}
      */
     public function toDatabase(object $notifiable): array
     {
@@ -35,6 +42,7 @@ class PeminjamanStatusNotification extends Notification
             'pesan' => $this->pesan,
             'nomor' => $this->nomor,
             'url' => route($this->routeName, $this->routeParameters),
+            'is_demo' => $this->isDemo,
         ];
     }
 }
