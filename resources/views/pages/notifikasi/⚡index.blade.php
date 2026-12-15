@@ -22,16 +22,17 @@ new #[Title('Notifikasi')] class extends Component {
 
     public function tandaiSemuaDibaca(): void
     {
-        DemoData::tandaiDibaca(DemoData::notifikasi()->pluck('id')->all());
+        auth()->user()->unreadNotifications()->update(['read_at' => now()]);
         unset($this->daftar);
     }
 
-    public function buka(int $id): void
+    public function buka(string $id): void
     {
-        DemoData::tandaiDibaca([$id]);
-        $n = DemoData::notifikasi()->firstWhere('id', $id);
+        $notifikasi = auth()->user()->notifications()->whereKey($id)->firstOrFail();
+        $notifikasi->markAsRead();
 
-        $this->redirectRoute('peminjaman.show', $n['nomor'], navigate: true);
+        $url = $notifikasi->data['url'] ?? route('peminjaman.index');
+        $this->redirect($url, navigate: true);
     }
 }; ?>
 
@@ -50,7 +51,7 @@ new #[Title('Notifikasi')] class extends Component {
 
     <div class="space-y-[22px]">
         @forelse ($this->daftar as $n)
-            <button type="button" wire:key="notif-{{ $n['id'] }}" wire:click="buka({{ $n['id'] }})"
+            <button type="button" wire:key="notif-{{ $n['id'] }}" wire:click="buka('{{ $n['id'] }}')"
                     class="card-otban flex min-h-[98px] w-full items-center gap-4 px-[18px] py-4 text-start transition hover:border-[#c7d2fe]">
                 <span class="flex size-[42px] shrink-0 items-center justify-center rounded-full bg-[#e8edfb] text-base font-semibold text-otban-navy">!</span>
 
