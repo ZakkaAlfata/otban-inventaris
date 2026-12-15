@@ -66,7 +66,7 @@ use Illuminate\Support\Carbon;
     'status', 'diajukan_pada', 'alasan', 'diputus_oleh_id', 'keputusan_pada', 'catatan_keputusan',
     'diserahkan_pada', 'jumlah_diserahkan', 'kondisi_serah', 'kelengkapan_serah', 'catatan_serah', 'petugas_serah_id',
     'dikembalikan_pada', 'jumlah_kembali', 'kondisi_kembali', 'kelengkapan_kembali', 'catatan_kembali', 'petugas_kembali_id',
-    'waktu_dicatat', 'alasan_backdate', 'terlambat_menit', 'dibatalkan_oleh', 'dibatalkan_pada', 'is_demo',
+    'waktu_dicatat', 'alasan_backdate', 'terlambat_menit', 'dibatalkan_oleh', 'dibatalkan_pada',
 ])]
 class Peminjaman extends Model
 {
