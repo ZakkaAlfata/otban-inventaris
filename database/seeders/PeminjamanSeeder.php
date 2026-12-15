@@ -28,7 +28,14 @@ class PeminjamanSeeder extends Seeder
             $status = $baris['status'];
 
             $peminjaman = Peminjaman::query()->firstOrNew(['nomor' => $baris['nomor']]);
+
+            // Jangan menimpa nomor pengajuan operasional yang bukan fixture demo.
+            if ($peminjaman->exists && ! $peminjaman->is_demo) {
+                continue;
+            }
+
             $peminjaman->fill([
+                'is_demo' => true,
                 'pemohon_id' => $pemohon->id,
                 'unit_kerja_id' => $pemohon->unit_kerja_id,
                 'inventaris_id' => $baris['inventaris_id'],
