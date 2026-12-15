@@ -139,3 +139,38 @@ test('menandai semua notifikasi sebagai telah dibaca', function () {
     expect($pegawai->unreadNotifications()->count())->toBe(0)
         ->and($pegawai->readNotifications()->count())->toBe(2);
 });
+
+test('reset menghapus notifikasi demo dan mempertahankan notifikasi operasional', function () {
+    $pegawai = User::where('email', 'test@example.com')->firstOrFail();
+    $atasan = User::where('email', 'siti@otban3.go.id')->firstOrFail();
+    $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+
+    $this->actingAs($atasan);
+    DemoData::ubahPeminjaman('PGJ-2026-0015', [
+        'status' => StatusPeminjaman::Ditolak,
+        'keputusan' => now(),
+        'alasan' => 'Pengajuan demo ditolak untuk pengujian notifikasi.',
+    ]);
+
+    $inventarisOperasional = Inventaris::factory()->create();
+    $peminjamanOperasional = Peminjaman::factory()->create([
+        'nomor' => 'PGJ-2099-9013',
+        'pemohon_id' => $pegawai->id,
+        'unit_kerja_id' => $pegawai->unit_kerja_id,
+        'inventaris_id' => $inventarisOperasional->id,
+    ]);
+
+    DemoData::ubahPeminjaman($peminjamanOperasional->nomor, [
+        'status' => StatusPeminjaman::Ditolak,
+        'keputusan' => now(),
+        'alasan' => 'Transaksi operasional tetap dipertahankan.',
+    ]);
+
+    expect($pegawai->notifications()->count())->toBe(2);
+
+    $this->actingAs($pengelola);
+    DemoData::reset();
+
+    expect($pegawai->notifications()->where('data->nomor', 'PGJ-2026-0015')->exists())->toBeFalse()
+        ->and($pegawai->notifications()->where('data->nomor', 'PGJ-2099-9013')->exists())->toBeTrue();
+});
