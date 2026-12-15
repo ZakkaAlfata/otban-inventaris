@@ -358,8 +358,8 @@ final class DemoData
     // ------------------------------------------------------------------ Lain-lain
 
     /**
-     * Kembalikan data contoh ke kondisi awal: peminjaman contoh, inventaris id 1–9, dan notifikasi di sesi.
-     * Akun pengguna dan inventaris tambahan tidak diubah. Hanya untuk di luar mode produksi.
+     * Kembalikan data yang ditandai demo ke kondisi awal. Data peminjaman dan inventaris operasional dipertahankan.
+     * Inventaris demo yang sedang dipakai transaksi operasional juga tidak diubah.
      */
     public static function reset(): void
     {
@@ -367,7 +367,7 @@ final class DemoData
         Peran::wajib(Peran::Pengelola);
 
         DB::transaction(function (): void {
-            Peminjaman::query()->delete();
+            Peminjaman::query()->where('is_demo', true)->delete();
 
             foreach ([InventarisSeeder::class, PeminjamanSeeder::class] as $seeder) {
                 app($seeder)->setContainer(app())->__invoke();
