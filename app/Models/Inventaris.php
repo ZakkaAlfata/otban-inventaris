@@ -23,11 +23,12 @@ use Illuminate\Support\Carbon;
  * @property KondisiInventaris $kondisi
  * @property StatusInventaris $status
  * @property bool $aktif
+ * @property bool $is_demo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read JenisInventaris $jenis
  */
-#[Fillable(['kode', 'nama', 'jenis_inventaris_id', 'lokasi', 'jumlah_total', 'jumlah_tidak_layak', 'kondisi', 'status', 'aktif'])]
+#[Fillable(['kode', 'nama', 'jenis_inventaris_id', 'lokasi', 'jumlah_total', 'jumlah_tidak_layak', 'kondisi', 'status', 'aktif', 'is_demo'])]
 class Inventaris extends Model
 {
     /** @use HasFactory<InventarisFactory> */
@@ -56,6 +57,7 @@ class Inventaris extends Model
             'kondisi' => KondisiInventaris::class,
             'status' => StatusInventaris::class,
             'aktif' => 'boolean',
+            'is_demo' => 'boolean',
         ];
     }
 
