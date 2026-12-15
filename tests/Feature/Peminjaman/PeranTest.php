@@ -320,19 +320,17 @@ test('reset hanya memulihkan data demo dan mempertahankan transaksi operasional'
 
     DemoData::reset();
 
-    expect($peminjamanNyataPadaInventarisDemo->fresh())
-        ->not->toBeNull()
-        ->is_demo->toBeFalse()
-        ->and($peminjamanNyata->fresh())
-        ->not->toBeNull()
-        ->is_demo->toBeFalse()
-        ->and($inventarisDemo->fresh())
+    expect($peminjamanNyataPadaInventarisDemo->fresh())->not->toBeNull();
+    expect($peminjamanNyataPadaInventarisDemo->fresh()->is_demo)->toBeFalse();
+    expect($peminjamanNyata->fresh())->not->toBeNull();
+    expect($peminjamanNyata->fresh()->is_demo)->toBeFalse();
+    expect($inventarisDemo->fresh())
         ->nama->toBe('Laptop demo yang sedang digunakan')
-        ->jumlah_total->toBe(8)
-        ->and($inventarisNyata->fresh())
+        ->jumlah_total->toBe(8);
+    expect($inventarisNyata->fresh())
         ->nama->toBe('Printer operasional')
-        ->is_demo->toBeFalse()
-        ->and(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])
+        ->is_demo->toBeFalse();
+    expect(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])
         ->toBe(StatusPeminjaman::Menunggu);
 });
 
