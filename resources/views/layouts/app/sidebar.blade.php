@@ -1,6 +1,6 @@
 @use('App\Enums\Peran')
 @php
-    $notifikasiBelumDibaca = \App\Support\DemoData::notifikasi()->where('dibaca', false)->count();
+    $notifikasiBelumDibaca = auth()->user()?->unreadNotifications()->count() ?? 0;
     $peran = Peran::aktif();
 @endphp
 <!DOCTYPE html>
