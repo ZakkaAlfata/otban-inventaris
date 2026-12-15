@@ -7,8 +7,6 @@ use Illuminate\Notifications\Notification;
 
 class PeminjamanStatusNotification extends Notification
 {
-    use Queueable;
-
     /**
      * @param  array<string, int|string>  $routeParameters
      */
@@ -29,7 +27,7 @@ class PeminjamanStatusNotification extends Notification
     }
 
     /**
-     * @return array{judul: string, pesan: string, nomor: string, route: string}
+     * @return array{judul: string, pesan: string, nomor: string, url: string}
      */
     public function toDatabase(object $notifiable): array
     {
@@ -40,4 +38,4 @@ class PeminjamanStatusNotification extends Notification
             'url' => route($this->routeName, $this->routeParameters),
         ];
     }
-};
+}
