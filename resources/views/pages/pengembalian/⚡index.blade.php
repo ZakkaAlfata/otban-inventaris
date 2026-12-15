@@ -185,10 +185,6 @@ new #[Title('Pengembalian Inventaris')] class extends Component {
             ]);
         }
 
-        if ($p['saya']) {
-            DemoData::tambahNotifikasi('Pengembalian tercatat', "Pengembalian {$p['inventaris']} untuk {$p['nomor']} telah dicatat. Terima kasih.", $p['nomor']);
-        }
-
         Flux::toast(variant: 'success', heading: 'Pengembalian tersimpan', text: "{$p['nomor']} berstatus Selesai".($this->terlambatMenit ? ' (terlambat '.Laporan::lama($this->terlambatMenit).').' : '.'));
 
         $this->reset('pilih', 'cari', 'kondisi', 'kelengkapan', 'catatan', 'alasanBackdate');
