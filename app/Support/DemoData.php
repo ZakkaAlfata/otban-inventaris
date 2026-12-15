@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KondisiInventaris;
+use App\Enums\Peran;
 use App\Enums\StatusInventaris;
 use App\Enums\StatusPeminjaman;
 use App\Models\Inventaris;
