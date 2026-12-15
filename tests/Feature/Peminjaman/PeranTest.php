@@ -5,6 +5,7 @@ use App\Enums\Peran;
 use App\Enums\StatusInventaris;
 use App\Enums\StatusPeminjaman;
 use App\Models\Inventaris;
+use App\Models\Peminjaman;
 use App\Models\JenisInventaris;
 use App\Models\UnitKerja;
 use App\Models\User;
