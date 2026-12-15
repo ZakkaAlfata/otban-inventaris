@@ -101,10 +101,6 @@ new #[Title('Penyerahan Inventaris')] class extends Component {
             'petugas_serah' => auth()->user()->name,
         ]);
 
-        if ($p['saya']) {
-            DemoData::tambahNotifikasi('Inventaris diserahkan', "{$p['inventaris']} ({$this->jumlah} unit) telah diserahkan untuk pengajuan {$p['nomor']}.", $p['nomor']);
-        }
-
         Flux::toast(variant: 'success', heading: 'Penyerahan tersimpan', text: "{$p['nomor']} berstatus Sedang Dipinjam. Silakan serahkan inventaris kepada pemohon.");
         $this->selesai();
     }
@@ -144,10 +140,6 @@ new #[Title('Penyerahan Inventaris')] class extends Component {
             'jumlah_tidak_layak' => $tidakLayak,
             'status' => 'Perbaikan',
         ]);
-
-        if ($p['saya']) {
-            DemoData::tambahNotifikasi('Pengajuan dibatalkan Pengelola', "Pengajuan {$p['nomor']} dibatalkan karena barang rusak saat diperiksa. Alasan: ".trim($this->alasanBatal), $p['nomor']);
-        }
 
         Flux::toast(variant: 'warning', heading: 'Pengajuan dibatalkan', text: "{$p['nomor']} dibatalkan; pemohon menerima notifikasi beserta alasannya.");
         $this->selesai();
