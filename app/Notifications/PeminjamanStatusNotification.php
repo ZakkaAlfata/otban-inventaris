@@ -16,7 +16,8 @@ class PeminjamanStatusNotification extends Notification
         public readonly string $nomor,
         public readonly string $routeName,
         public readonly array $routeParameters = [],
-    ) {}
+    ) {
+    }
 
     /**
      * @return list<string>
