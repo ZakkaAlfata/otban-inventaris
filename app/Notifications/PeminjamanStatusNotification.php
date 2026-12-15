@@ -2,7 +2,6 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
 class PeminjamanStatusNotification extends Notification
