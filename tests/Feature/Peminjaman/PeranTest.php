@@ -296,7 +296,47 @@ test('pegawai tidak dapat mengunduh laporan', function () {
     $this->get(route('laporan.unduh', ['format' => 'excel']))->assertForbidden();
 });
 
-test('reset data contoh hanya dapat dijalankan Pengelola di lingkungan lokal', function () {
+test('reset hanya memulihkan data demo dan mempertahankan transaksi operasional', function () {
+    $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+    $this->actingAs($pengelola);
+
+    $inventarisDemo = Inventaris::query()->findOrFail(4);
+    $inventarisDemo->update([
+        'nama' => 'Laptop demo yang sedang digunakan',
+        'jumlah_total' => 8,
+    ]);
+
+    // Transaksi nyata yang memakai inventaris demo harus ikut melindungi inventaris tersebut.
+    $peminjamanNyataPadaInventarisDemo = Peminjaman::factory()->create([
+        'nomor' => 'PGJ-2099-9001',
+        'inventaris_id' => $inventarisDemo->id,
+    ]);
+
+    $inventarisNyata = Inventaris::factory()->create(['nama' => 'Printer operasional']);
+    $peminjamanNyata = Peminjaman::factory()->create([
+        'nomor' => 'PGJ-2099-9002',
+        'inventaris_id' => $inventarisNyata->id,
+    ]);
+
+    DemoData::reset();
+
+    expect($peminjamanNyataPadaInventarisDemo->fresh())
+        ->not->toBeNull()
+        ->is_demo->toBeFalse()
+        ->and($peminjamanNyata->fresh())
+        ->not->toBeNull()
+        ->is_demo->toBeFalse()
+        ->and($inventarisDemo->fresh())
+        ->nama->toBe('Laptop demo yang sedang digunakan')
+        ->jumlah_total->toBe(8)
+        ->and($inventarisNyata->fresh())
+        ->nama->toBe('Printer operasional')
+        ->is_demo->toBeFalse()
+        ->and(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])
+        ->toBe(StatusPeminjaman::Menunggu);
+});
+
+test('reset data contoh hanya dapat dijalankan Pengelola di lingkungan lokal atau testing', function () {
     $pegawai = User::where('email', 'test@example.com')->firstOrFail();
     $this->actingAs($pegawai)
         ->post(route('data-contoh.reset'))
