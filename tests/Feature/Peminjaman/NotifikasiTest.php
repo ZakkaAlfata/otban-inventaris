@@ -134,6 +134,8 @@ test('menandai semua notifikasi sebagai telah dibaca', function () {
     $this->actingAs($pegawai);
     Livewire::test('pages::notifikasi.index')->call('tandaiSemuaDibaca');
 
+    $pegawai->refresh();
+
     expect($pegawai->unreadNotifications()->count())->toBe(0)
         ->and($pegawai->readNotifications()->count())->toBe(2);
 });
