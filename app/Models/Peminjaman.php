@@ -53,6 +53,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $dibatalkan_pada
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property bool $is_demo
  * @property-read User $pemohon
  * @property-read UnitKerja|null $unitKerja
  * @property-read Inventaris $inventaris
