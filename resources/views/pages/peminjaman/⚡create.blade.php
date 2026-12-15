@@ -204,13 +204,6 @@ new #[Title('Pengajuan Peminjaman')] class extends Component {
             $this->terkirim = DemoData::tambahPengajuan($data);
         }
 
-        $inventaris = DemoData::inventarisById((int) $this->inventarisId)['nama'];
-        DemoData::tambahNotifikasi(
-            $this->ulang ? 'Pengajuan ulang terkirim' : 'Pengajuan terkirim',
-            "Pengajuan {$this->terkirim} ({$inventaris}) terkirim dan menunggu persetujuan Atasan/Kabag.",
-            $this->terkirim,
-        );
-
         Flux::toast(
             heading: $this->ulang ? 'Pengajuan Ulang Berhasil' : 'Pengajuan Berhasil',
             text: "{$this->terkirim} berstatus Menunggu Persetujuan.",

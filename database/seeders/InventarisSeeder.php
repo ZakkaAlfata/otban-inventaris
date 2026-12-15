@@ -6,6 +6,7 @@ use App\Enums\KondisiInventaris;
 use App\Enums\StatusInventaris;
 use App\Models\Inventaris;
 use App\Models\JenisInventaris;
+use App\Models\Peminjaman;
 use Illuminate\Database\Seeder;
 
 /**
@@ -37,7 +38,21 @@ class InventarisSeeder extends Seeder
         $jenis = JenisInventaris::query()->pluck('id', 'nama');
 
         foreach (self::INVENTARIS as [$id, $kode, $nama, $namaJenis, $lokasi, $total, $tidakLayak, $kondisi, $status]) {
-            Inventaris::query()->findOrNew($id)->forceFill([
+            $inventaris = Inventaris::query()->find($id);
+
+            // Jangan menimpa inventaris operasional yang kebetulan memakai ID fixture.
+            if ($inventaris !== null && $inventaris->is_demo === false) {
+                continue;
+            }
+
+            // Inventaris demo yang sedang dipakai transaksi nyata tidak di-reset.
+            if (Peminjaman::query()->where('inventaris_id', $id)->where('is_demo', false)->exists()) {
+                continue;
+            }
+
+            $inventaris ??= new Inventaris;
+
+            $inventaris->forceFill([
                 'id' => $id,
                 'kode' => $kode,
                 'nama' => $nama,
@@ -48,6 +63,7 @@ class InventarisSeeder extends Seeder
                 'kondisi' => $kondisi,
                 'status' => $status,
                 'aktif' => true,
+                'is_demo' => true,
             ])->save();
         }
     }

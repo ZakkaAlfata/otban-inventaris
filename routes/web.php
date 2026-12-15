@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Peran;
 use App\Http\Controllers\UnduhLaporanController;
 use App\Support\DemoData;
 use Illuminate\Support\Facades\Route;
@@ -34,8 +35,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('laporan.unduh');
     Route::livewire('pengguna', 'pages::pengguna.index')->name('pengguna.index');
 
-    // Uji coba: kembalikan peminjaman & inventaris contoh ke kondisi awal (ditolak di mode produksi).
+    // Uji coba lokal: hanya Pengelola Inventaris yang boleh mengembalikan data contoh.
     Route::post('data-contoh/reset', function () {
+        abort_unless(app()->environment(['local', 'testing']), 404);
+        Peran::wajib(Peran::Pengelola);
+
         DemoData::reset();
 
         return redirect()->route('dashboard');

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\KondisiInventaris;
 use App\Enums\StatusPeminjaman;
+use App\Models\Inventaris;
 use App\Models\Peminjaman;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,31 @@ class PeminjamanSeeder extends Seeder
             $pemohon = $pengguna[$baris['pemohon']];
             $status = $baris['status'];
 
+            // Fixture demo hanya boleh mengacu pada inventaris yang memang ditandai demo.
+            $inventaris = Inventaris::query()
+                ->whereKey($baris['inventaris_id'])
+                ->where('is_demo', true)
+                ->first();
+
+            if ($inventaris === null) {
+                continue;
+            }
+
+            // Jangan menambahkan peminjaman demo ke inventaris yang sedang dipakai transaksi operasional.
+            if (Peminjaman::query()
+                ->where('inventaris_id', $inventaris->id)
+                ->where('is_demo', false)
+                ->exists()) {
+                continue;
+            }
+
             $peminjaman = Peminjaman::query()->firstOrNew(['nomor' => $baris['nomor']]);
+
+            // Jangan menimpa nomor pengajuan operasional yang bukan fixture demo.
+            if ($peminjaman->exists && ! $peminjaman->is_demo) {
+                continue;
+            }
+
             $peminjaman->fill([
                 'pemohon_id' => $pemohon->id,
                 'unit_kerja_id' => $pemohon->unit_kerja_id,
@@ -56,7 +81,8 @@ class PeminjamanSeeder extends Seeder
                 'terlambat_menit' => $baris['terlambat_menit'] ?? null,
                 'dibatalkan_oleh' => $baris['dibatalkan_oleh'] ?? null,
                 'dibatalkan_pada' => $baris['dibatalkan_pada'] ?? null,
-            ])->save();
+            ]);
+            $peminjaman->forceFill(['is_demo' => true])->save();
 
             $peminjaman->riwayatStatus()->delete();
             $this->catatRiwayat($peminjaman, $baris, $pengguna[self::PEMUTUS]->id, $pengguna[self::PETUGAS]->id);

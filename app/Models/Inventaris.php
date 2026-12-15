@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property KondisiInventaris $kondisi
  * @property StatusInventaris $status
  * @property bool $aktif
+ * @property bool $is_demo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read JenisInventaris $jenis
@@ -56,6 +57,7 @@ class Inventaris extends Model
             'kondisi' => KondisiInventaris::class,
             'status' => StatusInventaris::class,
             'aktif' => 'boolean',
+            'is_demo' => 'boolean',
         ];
     }
 

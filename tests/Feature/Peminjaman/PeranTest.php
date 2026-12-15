@@ -6,12 +6,14 @@ use App\Enums\StatusInventaris;
 use App\Enums\StatusPeminjaman;
 use App\Models\Inventaris;
 use App\Models\JenisInventaris;
+use App\Models\Peminjaman;
 use App\Models\UnitKerja;
 use App\Models\User;
 use App\Support\DemoData;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use OpenSpout\Reader\XLSX\Reader;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /*
  * Akses per peran (kolom peran di tabel users) dan alur antarperan: Atasan menyetujui, Pengelola menyerahkan & menerima kembali.
@@ -295,7 +297,84 @@ test('pegawai tidak dapat mengunduh laporan', function () {
     $this->get(route('laporan.unduh', ['format' => 'excel']))->assertForbidden();
 });
 
-test('reset data contoh mengembalikan kondisi awal', function () {
+test('reset hanya memulihkan data demo dan mempertahankan transaksi operasional', function () {
+    $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+    $this->actingAs($pengelola);
+
+    $inventarisDemo = Inventaris::query()->findOrFail(4);
+    $inventarisDemo->update([
+        'nama' => 'Laptop demo yang sedang digunakan',
+        'jumlah_total' => 8,
+    ]);
+
+    // Transaksi nyata yang memakai inventaris demo harus ikut melindungi inventaris tersebut.
+    $peminjamanNyataPadaInventarisDemo = Peminjaman::factory()->create([
+        'nomor' => 'PGJ-2099-9001',
+        'inventaris_id' => $inventarisDemo->id,
+    ]);
+
+    $inventarisNyata = Inventaris::factory()->create(['nama' => 'Printer operasional']);
+    $peminjamanNyata = Peminjaman::factory()->create([
+        'nomor' => 'PGJ-2099-9002',
+        'inventaris_id' => $inventarisNyata->id,
+    ]);
+
+    // Simulasikan inventaris operasional yang kebetulan memakai ID fixture demo.
+    $inventarisIdBentrok = Inventaris::query()->findOrFail(5);
+    $inventarisIdBentrok->forceFill([
+        'nama' => 'Kamera dokumentasi operasional',
+        'is_demo' => false,
+    ])->save();
+
+    DemoData::reset();
+
+    expect($peminjamanNyataPadaInventarisDemo->fresh())->not->toBeNull();
+    expect($peminjamanNyataPadaInventarisDemo->fresh()->is_demo)->toBeFalse();
+    expect($peminjamanNyata->fresh())->not->toBeNull();
+    expect($peminjamanNyata->fresh()->is_demo)->toBeFalse();
+    expect($inventarisDemo->fresh())
+        ->nama->toBe('Laptop demo yang sedang digunakan')
+        ->jumlah_total->toBe(8);
+    expect($inventarisNyata->fresh())
+        ->nama->toBe('Printer operasional')
+        ->is_demo->toBeFalse();
+    expect($inventarisIdBentrok->fresh())
+        ->nama->toBe('Kamera dokumentasi operasional')
+        ->is_demo->toBeFalse();
+    expect(Peminjaman::query()
+        ->where('inventaris_id', $inventarisDemo->id)
+        ->where('is_demo', true)
+        ->exists())->toBeFalse();
+    expect(Peminjaman::query()
+        ->where('inventaris_id', $inventarisIdBentrok->id)
+        ->where('is_demo', true)
+        ->exists())->toBeFalse();
+    expect(DemoData::peminjamanByNomor('PGJ-2026-0022')['status'])
+        ->toBe(StatusPeminjaman::Menunggu);
+});
+
+test('reset data contoh hanya dapat dijalankan Pengelola di lingkungan lokal atau testing', function () {
+    $pegawai = User::where('email', 'test@example.com')->firstOrFail();
+    $this->actingAs($pegawai)
+        ->post(route('data-contoh.reset'))
+        ->assertForbidden();
+
+    $this->get('/dashboard')->assertDontSee('Reset data contoh');
+
+    // Lapisan layanan juga harus menolak akses langsung, bukan hanya melalui route.
+    expect(fn () => DemoData::reset())->toThrow(HttpException::class);
+
+    $atasan = User::where('email', 'siti@otban3.go.id')->firstOrFail();
+    $this->actingAs($atasan)
+        ->post(route('data-contoh.reset'))
+        ->assertForbidden();
+
+    $this->get('/dashboard')->assertDontSee('Reset data contoh');
+
+    $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+    $this->actingAs($pengelola);
+    $this->get('/dashboard')->assertSee('Reset data contoh');
+
     DemoData::ubahPeminjaman('PGJ-2026-0015', ['status' => StatusPeminjaman::Dibatalkan]);
     $this->post(route('data-contoh.reset'))->assertRedirect(route('dashboard'));
 
