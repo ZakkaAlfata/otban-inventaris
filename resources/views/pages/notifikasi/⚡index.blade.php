@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Support\DemoData;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
