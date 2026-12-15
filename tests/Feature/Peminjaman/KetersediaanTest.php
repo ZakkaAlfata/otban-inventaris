@@ -15,6 +15,8 @@ test('inventaris yang sedang perbaikan tidak tersedia', function () {
 
 test('peminjaman beririsan mengurangi stok', function () {
     $hari = CarbonImmutable::today();
+    // Sebelum jadwal kembali, agar peminjaman proyektor belum dianggap lewat jadwal.
+    $this->travelTo($hari->setTime(8, 0));
 
     // Proyektor (3 unit) dipakai 1 unit pukul 09.00–11.00.
     expect(DemoData::tersedia(3, $hari->setTime(10, 0), $hari->setTime(12, 0)))->toBe(2)
@@ -35,6 +37,14 @@ test('pengajuan menunggu persetujuan tidak mengunci jadwal', function () {
 
     // Pada lusa: 2 terlambat + 2 disetujui mengunci; 2 unit milik pengguna masih menunggu → tidak dihitung.
     expect(DemoData::tersedia(4, $lusa->setTime(9, 0), $lusa->setTime(11, 0)))->toBe(1);
+});
+
+test('peminjaman yang lewat jadwal tetap memakai stok sebelum ditandai terlambat', function () {
+    $hari = CarbonImmutable::today();
+    $this->travelTo($hari->setTime(12, 0));
+
+    // Proyektor dijadwalkan kembali pukul 11.00 tetapi masih Sedang Dipinjam.
+    expect(DemoData::tersedia(3, $hari->setTime(13, 0), $hari->setTime(14, 0)))->toBe(2);
 });
 
 test('pengajuan sendiri dikecualikan saat ajukan ulang', function () {

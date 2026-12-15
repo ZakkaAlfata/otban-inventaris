@@ -85,12 +85,12 @@ new #[Title('Detail Pengajuan')] class extends Component {
     public function batalkan(): void
     {
         if (! $this->p['status']->dapatDibatalkan()) {
-            Flux::toast(variant: 'danger', text: 'Pengajuan tidak dapat dibatalkan karena inventaris sudah diserahkan.');
+            Flux::toast(variant: 'danger', text: 'Pengajuan hanya dapat dibatalkan selama masih Menunggu Persetujuan. Hubungi Pengelola Inventaris bila jadwal perlu diubah.');
 
             return;
         }
 
-        // PROTOTIPE: disimpan di sesi. Status Dibatalkan otomatis membebaskan jadwal (tidak lagi mengunci stok).
+        // Status Dibatalkan tidak lagi mengunci jadwal inventaris.
         DemoData::ubahPeminjaman($this->nomor, [
             'status' => StatusPeminjaman::Dibatalkan,
             'alasan' => 'Dibatalkan oleh pemohon.',
@@ -161,7 +161,7 @@ new #[Title('Detail Pengajuan')] class extends Component {
 
     <div class="mt-[30px] flex flex-wrap items-center justify-between gap-4">
         <p class="max-w-4xl text-xs text-otban-text">
-            Catatan: tombol Batalkan hanya tampil saat status Menunggu Persetujuan atau Disetujui (belum diserahkan); tombol Ajukan Ulang hanya tampil saat status Ditolak.
+            Catatan: tombol Batalkan hanya tampil saat status Menunggu Persetujuan; tombol Ajukan Ulang hanya tampil saat status Ditolak. Bila pengajuan yang sudah disetujui perlu diubah, hubungi Pengelola Inventaris.
         </p>
 
         <div class="flex gap-3">

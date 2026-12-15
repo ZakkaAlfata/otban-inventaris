@@ -1,17 +1,22 @@
 <?php
 
+use App\Enums\Peran;
 use App\Enums\StatusPeminjaman;
 use App\Models\Inventaris;
 use App\Models\Peminjaman;
+use App\Models\UnitKerja;
 use App\Models\User;
 use App\Notifications\PeminjamanStatusNotification;
 use App\Support\DemoData;
 use Livewire\Livewire;
 
-test('pengajuan baru mengirim notifikasi database kepada atasan di unit pemohon', function () {
+test('pengajuan baru mengirim notifikasi database kepada semua atasan yang aktif', function () {
     $pegawai = User::where('email', 'test@example.com')->firstOrFail();
     $atasan = User::where('email', 'siti@otban3.go.id')->firstOrFail();
     $pengelola = User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+    $unitLain = UnitKerja::where('id', '!=', $pegawai->unit_kerja_id)->firstOrFail();
+    $atasanUnitLain = User::factory()->peran(Peran::Atasan)->create(['unit_kerja_id' => $unitLain->id]);
+    $atasanNonaktif = User::factory()->peran(Peran::Atasan)->nonaktif()->create();
 
     $this->actingAs($pegawai);
 
@@ -31,6 +36,8 @@ test('pengajuan baru mengirim notifikasi database kepada atasan di unit pemohon'
         ->and($notifikasi->data['nomor'])->toBe($nomor)
         ->and($notifikasi->data['judul'])->toBe('Pengajuan baru menunggu persetujuan')
         ->and($notifikasi->data['url'])->toContain(route('persetujuan.index', ['pilih' => $nomor]))
+        ->and($atasanUnitLain->notifications()->where('data->nomor', $nomor)->count())->toBe(1)
+        ->and($atasanNonaktif->notifications()->count())->toBe(0)
         ->and($pengelola->notifications()->count())->toBe(0)
         ->and($pegawai->notifications()->count())->toBe(0);
 });

@@ -30,6 +30,14 @@ new #[Title('Penyerahan Inventaris')] class extends Component {
 
     public string $alasanBatal = '';
 
+    public int|string $inventarisBaru = '';
+
+    public string $mulaiBaru = '';
+
+    public string $selesaiBaru = '';
+
+    public string $alasanUbah = '';
+
     /**
      * Dijalankan pada setiap permintaan (termasuk aksi Livewire), bukan hanya saat halaman dibuka.
      */
@@ -145,6 +153,83 @@ new #[Title('Penyerahan Inventaris')] class extends Component {
         $this->selesai();
     }
 
+    /**
+     * Inventaris aktif yang dapat dipilih sebagai unit pengganti.
+     */
+    #[Computed]
+    public function pilihanInventaris(): Collection
+    {
+        return DemoData::inventaris()->reject(fn (array $i): bool => $i['perbaikan'])->sortBy(['jenis', 'nama'])->values();
+    }
+
+    public function bukaUbahJadwal(): void
+    {
+        $p = $this->terpilih;
+
+        if (! $p) {
+            $this->addError('pilih', 'Pilih pengajuan berstatus Disetujui terlebih dahulu.');
+
+            return;
+        }
+
+        $this->resetErrorBag();
+        $this->inventarisBaru = $p['inventaris_id'];
+        $this->mulaiBaru = $p['mulai']->format('Y-m-d\TH:i');
+        $this->selesaiBaru = $p['selesai']->format('Y-m-d\TH:i');
+        $this->alasanUbah = '';
+        $this->modal('ubah-jadwal')->show();
+    }
+
+    /**
+     * Geser jadwal atau ganti unit sesuai kesepakatan dengan pemohon (SKPL aturan bisnis 9).
+     */
+    public function simpanUbahJadwal(): void
+    {
+        $p = $this->terpilih;
+
+        if (! $p) {
+            $this->modal('ubah-jadwal')->close();
+            $this->addError('pilih', 'Pilih pengajuan berstatus Disetujui terlebih dahulu.');
+
+            return;
+        }
+
+        $this->validate([
+            'inventarisBaru' => ['required', 'integer', Rule::in($this->pilihanInventaris->pluck('id')->all())],
+            'mulaiBaru' => ['required', 'date_format:Y-m-d\TH:i'],
+            'selesaiBaru' => ['required', 'date_format:Y-m-d\TH:i', 'after:mulaiBaru'],
+            'alasanUbah' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'inventarisBaru.in' => 'Pilih inventaris aktif yang tidak sedang perbaikan.',
+            'selesaiBaru.after' => 'Waktu selesai harus setelah waktu mulai.',
+            'alasanUbah.required' => 'Alasan perubahan wajib diisi.',
+            'alasanUbah.min' => 'Alasan perubahan minimal 5 karakter.',
+        ], [
+            'inventarisBaru' => 'inventaris',
+            'mulaiBaru' => 'waktu mulai',
+            'selesaiBaru' => 'waktu selesai',
+        ]);
+
+        $sisa = DemoData::ubahJadwalAtauUnit(
+            $p['nomor'],
+            (int) $this->inventarisBaru,
+            CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->mulaiBaru),
+            CarbonImmutable::createFromFormat('Y-m-d\TH:i', $this->selesaiBaru),
+            trim($this->alasanUbah),
+        );
+
+        if ($sisa !== null) {
+            $this->addError('inventarisBaru', "Stok pada jadwal/unit ini tidak mencukupi: tersedia {$sisa} dari {$p['jumlah']} unit yang dibutuhkan.");
+
+            return;
+        }
+
+        $this->modal('ubah-jadwal')->close();
+        Flux::toast(variant: 'success', heading: 'Jadwal/unit diperbarui', text: "{$p['nomor']} diperbarui; pemohon menerima notifikasi beserta alasannya.");
+        $this->reset('inventarisBaru', 'mulaiBaru', 'selesaiBaru', 'alasanUbah');
+        unset($this->daftar, $this->terpilih);
+    }
+
     private function selesai(): void
     {
         $this->reset('pilih', 'jumlah', 'kondisi', 'kelengkapan', 'catatan', 'alasanBatal');
@@ -240,10 +325,53 @@ new #[Title('Penyerahan Inventaris')] class extends Component {
                 Jika barang ternyata rusak setelah pengajuan disetujui: pilih Kondisi "Rusak", isi Alasan Pembatalan (wajib), lalu tekan Laporkan Barang Rusak → status pengajuan menjadi Dibatalkan,
                 barang berstatus Tidak Tersedia, pemohon dan atasan mendapat notifikasi, dan pengelola dapat menawarkan barang pengganti.
             </p>
-            <div class="flex gap-4 md:pe-[20px]">
+            <div class="flex flex-wrap gap-4 md:pe-[20px]">
+                <button type="button" wire:click="bukaUbahJadwal" class="h-[38px] w-[190px] rounded-[8px] border border-otban-link bg-white text-[13px] font-semibold text-otban-link hover:bg-[#eef3fb]">Ubah Jadwal/Unit</button>
                 <button type="button" wire:click="laporkanRusak" class="h-[38px] w-[190px] rounded-[8px] border border-otban-link bg-white text-[13px] font-semibold text-otban-link hover:bg-[#eef3fb]">Laporkan Barang Rusak</button>
                 <flux:button type="submit" variant="primary" class="btn-otban h-[38px] w-[190px]">Simpan</flux:button>
             </div>
         </div>
     </form>
+
+    {{-- Geser jadwal / ganti unit (SKPL aturan bisnis 9) --}}
+    <flux:modal name="ubah-jadwal" class="w-full max-w-lg">
+        @if ($p = $this->terpilih)
+            <form wire:submit="simpanUbahJadwal" class="space-y-4" novalidate>
+                <div>
+                    <h3 class="text-lg font-bold text-otban-ink">Ubah Jadwal atau Unit · {{ $p['nomor'] }}</h3>
+                    <p class="mt-1 text-[12px] text-otban-text">Gunakan bila jadwal perlu digeser atau unit perlu diganti sesuai kesepakatan dengan pemohon, misalnya karena peminjam sebelumnya terlambat. Stok diperiksa ulang dan pemohon menerima notifikasi.</p>
+                </div>
+
+                <div>
+                    <label class="label-otban" for="inventarisBaru">Inventaris ({{ $p['jumlah'] }} unit)</label>
+                    <select id="inventarisBaru" wire:model="inventarisBaru" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('inventarisBaru')])>
+                        @foreach ($this->pilihanInventaris as $i)<option value="{{ $i['id'] }}">{{ $i['nama'] }} · {{ $i['jenis'] }}</option>@endforeach
+                    </select>
+                    @error('inventarisBaru') <p class="mt-1 text-[11px] font-semibold text-[#dc2626]">{{ $message }}</p> @enderror
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="label-otban" for="mulaiBaru">Waktu Mulai</label>
+                        <input id="mulaiBaru" type="datetime-local" wire:model="mulaiBaru" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('mulaiBaru')])>
+                        @error('mulaiBaru') <p class="mt-1 text-[11px] font-semibold text-[#dc2626]">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="label-otban" for="selesaiBaru">Waktu Selesai</label>
+                        <input id="selesaiBaru" type="datetime-local" wire:model="selesaiBaru" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('selesaiBaru')])>
+                        @error('selesaiBaru') <p class="mt-1 text-[11px] font-semibold text-[#dc2626]">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+                <div>
+                    <label class="label-otban" for="alasanUbah">Alasan Perubahan *</label>
+                    <input id="alasanUbah" type="text" wire:model="alasanUbah" placeholder="Mis. disepakati dengan pemohon karena unit sebelumnya terlambat dikembalikan" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('alasanUbah')])>
+                    @error('alasanUbah') <p class="mt-1 text-[11px] font-semibold text-[#dc2626]">{{ $message }}</p> @enderror
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button>Batal</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary" class="btn-otban">Simpan Perubahan</flux:button>
+                </div>
+            </form>
+        @endif
+    </flux:modal>
 </div>

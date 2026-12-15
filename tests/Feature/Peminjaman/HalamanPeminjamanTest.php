@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\StatusPeminjaman;
+use App\Models\Inventaris;
+use App\Models\Peminjaman;
 use App\Support\DemoData;
 use Livewire\Livewire;
 
@@ -106,6 +108,22 @@ test('pemohon dapat membatalkan pengajuan yang menunggu persetujuan', function (
         ->assertSee('Dibatalkan oleh pemohon.');
 
     expect(DemoData::peminjamanByNomor('PGJ-2026-0015')['status'])->toBe(StatusPeminjaman::Dibatalkan);
+});
+
+test('pengajuan yang sudah disetujui tidak dapat dibatalkan pemohon', function () {
+    $pemohon = pegawaiContoh();
+    $disetujui = Peminjaman::factory()->status(StatusPeminjaman::Disetujui)->create([
+        'pemohon_id' => $pemohon->id,
+        'unit_kerja_id' => $pemohon->unit_kerja_id,
+        'inventaris_id' => Inventaris::factory()->create()->id,
+    ]);
+    $this->actingAs($pemohon);
+
+    Livewire::test('pages::peminjaman.show', ['nomor' => $disetujui->nomor])
+        ->assertDontSee('Ya, Batalkan')
+        ->call('batalkan');
+
+    expect($disetujui->fresh()->status)->toBe(StatusPeminjaman::Disetujui);
 });
 
 test('pengajuan yang sedang dipinjam tidak dapat dibatalkan', function () {

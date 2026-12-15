@@ -32,14 +32,17 @@ final class Laporan
     }
 
     /**
-     * @return array{judul: string, periode: string, ringkasan: array<string, int>, kolom: list<string>, baris: list<list<mixed>>}
+     * @return array{grafik: list<array{label: string, nilai: int}>, judul: string, periode: string, ringkasan: array<string, int>, kolom: list<string>, baris: list<list<mixed>>}
      */
-    public static function buat(string $jenis, CarbonImmutable $mulai, CarbonImmutable $selesai, string $unit = ''): array
+    public static function buat(string $jenis, CarbonImmutable $mulai, CarbonImmutable $selesai, string $unit = '', string $kategori = ''): array
     {
         $jenis = array_key_exists($jenis, self::jenis()) ? $jenis : 'daftar';
         $akhir = $selesai->endOfDay();
+        $daftarKategori = $kategori !== '' ? [$kategori] : DemoData::jenis();
 
-        $semua = DemoData::peminjaman()->when($unit !== '', fn (Collection $c) => $c->where('unit', $unit));
+        $semua = DemoData::peminjaman()
+            ->when($unit !== '', fn (Collection $c) => $c->where('unit', $unit))
+            ->when($kategori !== '', fn (Collection $c) => $c->where('jenis', $kategori));
         $dalamPeriode = $semua->filter(fn (array $p) => $p['mulai']->between($mulai->startOfDay(), $akhir))->values();
 
         $ringkasan = [
@@ -68,7 +71,7 @@ final class Laporan
             ],
             'tersedia' => [
                 ['No.', 'Kode', 'Nama Inventaris', 'Kategori', 'Lokasi', 'Tersedia / Total', 'Kondisi'],
-                DemoData::inventaris()->values()->map(fn ($i, $n) => [
+                DemoData::inventaris()->when($kategori !== '', fn (Collection $c) => $c->where('jenis', $kategori))->values()->map(fn ($i, $n) => [
                     $n + 1, $i['kode'], $i['nama'], $i['jenis'], $i['lokasi'],
                     DemoData::tersedia($i['id'], CarbonImmutable::now(), CarbonImmutable::now()->addMinute()).' / '.$i['jumlah_total'], $i['kondisi'],
                 ])->all(),
@@ -83,24 +86,32 @@ final class Laporan
             ],
             'rekap_jenis' => [
                 ['Jenis Inventaris', 'Jumlah Peminjaman', 'Unit Dipinjam', 'Selesai'],
-                collect(DemoData::jenis())->map(fn ($j) => [
+                collect($daftarKategori)->map(fn ($j) => [
                     $j, $dalamPeriode->where('jenis', $j)->count(), $dalamPeriode->where('jenis', $j)->sum('jumlah'),
                     $dalamPeriode->where('jenis', $j)->where('status', StatusPeminjaman::Selesai)->count(),
                 ])->all(),
             ],
             'rekap_unit' => [
-                ['Bidang/Bagian', ...DemoData::jenis(), 'Total'],
+                ['Bidang/Bagian', ...$daftarKategori, 'Total'],
                 $dalamPeriode->groupBy(fn (array $p): string => (string) $p['unit'])->sortKeys()->map(fn ($g, $u) => [
-                    $u, ...collect(DemoData::jenis())->map(fn ($j) => $g->where('jenis', $j)->count())->all(), $g->count(),
+                    $u, ...collect($daftarKategori)->map(fn ($j) => $g->where('jenis', $j)->count())->all(), $g->count(),
                 ])->values()->all(),
             ],
             // 'daftar' dan nilai lain (sudah dinormalisasi di atas menjadi 'daftar').
             default => [$kolomPeminjaman, $barisPeminjaman($dalamPeriode->sortBy('mulai'))],
         };
 
+        // Grafik jumlah peminjaman per jenis inventaris pada periode terpilih (Storyboard 5.14).
+        $grafik = array_map(fn (string $j): array => [
+            'label' => $j,
+            'nilai' => $dalamPeriode->where('jenis', $j)->count(),
+        ], $daftarKategori);
+
         return [
+            'grafik' => $grafik,
             'judul' => self::jenis()[$jenis],
-            'periode' => $mulai->translatedFormat('d M Y').' – '.$selesai->translatedFormat('d M Y').($unit !== '' ? ' · '.$unit : ''),
+            'periode' => $mulai->translatedFormat('d M Y').' – '.$selesai->translatedFormat('d M Y')
+                .($unit !== '' ? ' · '.$unit : '').($kategori !== '' ? ' · '.$kategori : ''),
             'ringkasan' => $ringkasan,
             'kolom' => $kolom,
             'baris' => array_values(array_map(array_values(...), $baris)),

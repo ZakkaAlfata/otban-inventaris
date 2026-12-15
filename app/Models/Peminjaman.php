@@ -49,6 +49,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $waktu_dicatat
  * @property string|null $alasan_backdate
  * @property int|null $terlambat_menit
+ * @property CarbonImmutable|null $pengingat_dikirim_pada
  * @property string|null $dibatalkan_oleh
  * @property CarbonImmutable|null $dibatalkan_pada
  * @property Carbon|null $created_at
@@ -66,7 +67,7 @@ use Illuminate\Support\Carbon;
     'status', 'diajukan_pada', 'alasan', 'diputus_oleh_id', 'keputusan_pada', 'catatan_keputusan',
     'diserahkan_pada', 'jumlah_diserahkan', 'kondisi_serah', 'kelengkapan_serah', 'catatan_serah', 'petugas_serah_id',
     'dikembalikan_pada', 'jumlah_kembali', 'kondisi_kembali', 'kelengkapan_kembali', 'catatan_kembali', 'petugas_kembali_id',
-    'waktu_dicatat', 'alasan_backdate', 'terlambat_menit', 'dibatalkan_oleh', 'dibatalkan_pada',
+    'waktu_dicatat', 'alasan_backdate', 'terlambat_menit', 'pengingat_dikirim_pada', 'dibatalkan_oleh', 'dibatalkan_pada',
 ])]
 class Peminjaman extends Model
 {
@@ -95,6 +96,7 @@ class Peminjaman extends Model
             'kondisi_kembali' => KondisiInventaris::class,
             'waktu_dicatat' => 'immutable_datetime',
             'terlambat_menit' => 'integer',
+            'pengingat_dikirim_pada' => 'immutable_datetime',
             'dibatalkan_pada' => 'immutable_datetime',
             'is_demo' => 'boolean',
         ];
@@ -164,7 +166,8 @@ class Peminjaman extends Model
      * Peminjaman berstatus pengunci jadwal yang beririsan dengan rentang waktu (SKPL aturan bisnis 4).
      *
      * Peminjaman Terlambat dianggap masih memakai inventaris sampai benar-benar dikembalikan,
-     * sehingga tetap dihitung untuk periode mana pun setelah waktu mulainya.
+     * sehingga tetap dihitung untuk periode mana pun setelah waktu mulainya. Hal yang sama berlaku
+     * untuk peminjaman Sedang Dipinjam yang sudah lewat jadwal tetapi belum sempat ditandai Terlambat.
      *
      * @param  Builder<Peminjaman>  $query
      */
@@ -173,7 +176,9 @@ class Peminjaman extends Model
         $query->where('inventaris_id', $inventarisId)
             ->whereIn('status', array_map(fn (StatusPeminjaman $s): string => $s->value, StatusPeminjaman::pengunciJadwal()))
             ->where('mulai', '<', $selesai)
-            ->where(fn (Builder $q) => $q->where('status', StatusPeminjaman::Terlambat->value)->orWhere('selesai', '>', $mulai))
+            ->where(fn (Builder $q) => $q->where('status', StatusPeminjaman::Terlambat->value)
+                ->orWhere(fn (Builder $lewat) => $lewat->where('status', StatusPeminjaman::SedangDipinjam->value)->where('selesai', '<=', now()))
+                ->orWhere('selesai', '>', $mulai))
             ->when($kecualiNomor !== null, fn (Builder $q) => $q->where('nomor', '!=', $kecualiNomor));
     }
 

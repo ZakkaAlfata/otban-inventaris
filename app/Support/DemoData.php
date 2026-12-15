@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class DemoData
 {
+    /** Menit sebelum jadwal kembali saat pengingat pengembalian dikirim kepada peminjam. */
+    public const MENIT_PENGINGAT = 60;
+
     // ------------------------------------------------------------------ Referensi
 
     /**
@@ -188,14 +191,9 @@ final class DemoData
         });
 
         $peminjaman = Peminjaman::query()->with('inventaris')->where('nomor', $nomor)->firstOrFail();
-        $atasan = $peminjaman->unit_kerja_id === null
-            ? collect()
-            : User::query()->where('peran', Peran::Atasan->value)
-                ->where('unit_kerja_id', $peminjaman->unit_kerja_id)
-                ->get();
 
         self::kirimNotifikasi(
-            $atasan,
+            self::semuaAtasan(),
             new PeminjamanStatusNotification(
                 'Pengajuan baru menunggu persetujuan',
                 "Pengajuan {$nomor} ({$peminjaman->inventaris->nama}) dari {$pengguna->name} perlu diperiksa dan diputuskan.",
@@ -309,6 +307,202 @@ final class DemoData
     }
 
     /**
+     * Geser jadwal atau ganti unit pengajuan Disetujui sesuai kesepakatan dengan pemohon (SKPL aturan bisnis 9).
+     * Stok pada jadwal/unit baru diperiksa ulang sambil mengunci inventaris tujuan.
+     *
+     * @return int|null null bila berhasil; sisa stok pada jadwal/unit baru bila tidak mencukupi
+     */
+    public static function ubahJadwalAtauUnit(string $nomor, int $inventarisId, CarbonInterface $mulai, CarbonInterface $selesai, string $alasan): ?int
+    {
+        $hasil = DB::transaction(function () use ($nomor, $inventarisId, $mulai, $selesai, $alasan): ?int {
+            $peminjaman = Peminjaman::query()->with('inventaris')->where('nomor', $nomor)->lockForUpdate()->firstOrFail();
+            abort_unless($peminjaman->status === StatusPeminjaman::Disetujui, 409);
+            Inventaris::query()->whereKey($inventarisId)->lockForUpdate()->first();
+
+            $sisa = self::tersedia($inventarisId, $mulai, $selesai, $nomor);
+
+            if ($sisa < $peminjaman->jumlah) {
+                return $sisa;
+            }
+
+            $peminjaman->fill(['inventaris_id' => $inventarisId, 'mulai' => $mulai, 'selesai' => $selesai])->save();
+            $peminjaman->catatRiwayat(self::idSaya(), 'Jadwal/unit diubah Pengelola Inventaris: '.$alasan);
+
+            return null;
+        });
+
+        if ($hasil === null) {
+            $peminjaman = Peminjaman::query()->with(['pemohon', 'inventaris'])->where('nomor', $nomor)->firstOrFail();
+
+            self::kirimNotifikasi(
+                [$peminjaman->pemohon],
+                new PeminjamanStatusNotification(
+                    'Jadwal atau unit peminjaman diubah',
+                    "Pengajuan {$nomor} kini memakai {$peminjaman->inventaris->nama} pada "
+                        .$peminjaman->mulai->translatedFormat('d M Y, H.i').' – '.$peminjaman->selesai->translatedFormat('d M Y, H.i')
+                        .". Alasan: {$alasan}",
+                    $nomor,
+                    'peminjaman.show',
+                    ['nomor' => $nomor],
+                ),
+            );
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Pemantauan otomatis (SKPL aturan bisnis 8 & 9, kebutuhan 13):
+     * - peminjaman yang melewati jadwal kembali ditandai Terlambat, lalu peminjam dan Pengelola diperingatkan;
+     * - pengajuan Disetujui berikutnya yang stoknya tidak lagi cukup karena keterlambatan itu diberi tahu;
+     * - peminjam diingatkan sekali menjelang jadwal kembali.
+     *
+     * @return array{terlambat: int, terdampak: int, diingatkan: int}
+     */
+    public static function pantauPeminjaman(): array
+    {
+        $sekarang = CarbonImmutable::now();
+        $hasil = ['terlambat' => 0, 'terdampak' => 0, 'diingatkan' => 0];
+
+        $lewatJadwal = Peminjaman::query()
+            ->where('status', StatusPeminjaman::SedangDipinjam->value)
+            ->where('selesai', '<=', $sekarang)
+            ->pluck('nomor');
+
+        foreach ($lewatJadwal as $nomor) {
+            $peminjaman = DB::transaction(function () use ($nomor): ?Peminjaman {
+                $peminjaman = Peminjaman::query()->where('nomor', $nomor)->lockForUpdate()->first();
+
+                if ($peminjaman?->status !== StatusPeminjaman::SedangDipinjam) {
+                    return null;
+                }
+
+                $peminjaman->update(['status' => StatusPeminjaman::Terlambat]);
+                $peminjaman->catatRiwayat(null, 'Ditandai otomatis oleh sistem: melewati jadwal kembali.');
+
+                return $peminjaman;
+            });
+
+            if ($peminjaman === null) {
+                continue;
+            }
+
+            $hasil['terlambat']++;
+            self::kirimNotifikasiPerubahanStatus($peminjaman, StatusPeminjaman::Terlambat);
+            $hasil['terdampak'] += self::beriTahuPeminjamBerikutnya($peminjaman);
+        }
+
+        $menjelangKembali = Peminjaman::query()
+            ->with(['pemohon', 'inventaris'])
+            ->where('status', StatusPeminjaman::SedangDipinjam->value)
+            ->whereNull('pengingat_dikirim_pada')
+            ->where('selesai', '>', $sekarang)
+            ->where('selesai', '<=', $sekarang->addMinutes(self::MENIT_PENGINGAT))
+            ->get();
+
+        foreach ($menjelangKembali as $peminjaman) {
+            $peminjaman->update(['pengingat_dikirim_pada' => $sekarang]);
+            $hasil['diingatkan']++;
+
+            self::kirimNotifikasi(
+                [$peminjaman->pemohon],
+                new PeminjamanStatusNotification(
+                    'Pengingat pengembalian',
+                    "{$peminjaman->inventaris->nama} untuk pengajuan {$peminjaman->nomor} dijadwalkan kembali pada "
+                        .$peminjaman->selesai->translatedFormat('d M Y, H.i').'. Mohon kembalikan tepat waktu.',
+                    $peminjaman->nomor,
+                    'peminjaman.show',
+                    ['nomor' => $peminjaman->nomor],
+                ),
+            );
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Pengingat yang dikirim Pengelola dari halaman Pemantauan Keterlambatan (SKPL Tabel 4.14).
+     * Untuk peminjaman terlambat, pemohon berikutnya yang jadwalnya terdampak juga diberi tahu.
+     * Mengembalikan jumlah pengajuan terdampak yang diberi tahu.
+     */
+    public static function kirimPengingatManual(string $nomor): int
+    {
+        $peminjaman = Peminjaman::query()->with(['pemohon', 'inventaris'])->where('nomor', $nomor)->firstOrFail();
+        $terlambat = $peminjaman->status === StatusPeminjaman::Terlambat;
+        abort_unless($terlambat || $peminjaman->status === StatusPeminjaman::SedangDipinjam, 409);
+
+        $jadwal = $peminjaman->selesai->translatedFormat('d M Y, H.i');
+
+        self::kirimNotifikasi(
+            [$peminjaman->pemohon],
+            new PeminjamanStatusNotification(
+                $terlambat ? 'Peringatan keterlambatan pengembalian' : 'Pengingat pengembalian',
+                $terlambat
+                    ? "{$peminjaman->inventaris->nama} untuk pengajuan {$nomor} seharusnya dikembalikan pada {$jadwal}. Segera kembalikan kepada Pengelola Inventaris."
+                    : "{$peminjaman->inventaris->nama} untuk pengajuan {$nomor} dijadwalkan kembali pada {$jadwal}. Mohon kembalikan tepat waktu.",
+                $nomor,
+                'peminjaman.show',
+                ['nomor' => $nomor],
+            ),
+        );
+
+        return $terlambat ? self::beriTahuPeminjamBerikutnya($peminjaman) : 0;
+    }
+
+    /**
+     * Beri tahu pemohon dan Pengelola atas pengajuan Disetujui yang stoknya tidak lagi cukup akibat keterlambatan.
+     * Mengembalikan jumlah pengajuan yang terdampak.
+     */
+    private static function beriTahuPeminjamBerikutnya(Peminjaman $terlambat): int
+    {
+        $terlambat->loadMissing('inventaris');
+        $pengelola = User::query()->where('peran', Peran::Pengelola->value)->get();
+        $terdampak = 0;
+
+        $berikutnya = Peminjaman::query()
+            ->with('pemohon')
+            ->where('inventaris_id', $terlambat->inventaris_id)
+            ->where('status', StatusPeminjaman::Disetujui->value)
+            ->where('mulai', '>=', $terlambat->mulai)
+            ->orderBy('mulai')
+            ->get();
+
+        foreach ($berikutnya as $peminjaman) {
+            if (self::tersedia($peminjaman->inventaris_id, $peminjaman->mulai, $peminjaman->selesai, $peminjaman->nomor) >= $peminjaman->jumlah) {
+                continue;
+            }
+
+            $terdampak++;
+            $jadwal = $peminjaman->mulai->translatedFormat('d M Y, H.i');
+
+            self::kirimNotifikasi(
+                [$peminjaman->pemohon],
+                new PeminjamanStatusNotification(
+                    'Jadwal peminjaman terdampak keterlambatan',
+                    "{$terlambat->inventaris->nama} untuk pengajuan {$peminjaman->nomor} ({$jadwal}) belum dikembalikan peminjam sebelumnya. "
+                        .'Pengelola Inventaris akan menghubungi Anda untuk menggeser jadwal atau mengganti unit.',
+                    $peminjaman->nomor,
+                    'peminjaman.show',
+                    ['nomor' => $peminjaman->nomor],
+                ),
+            );
+            self::kirimNotifikasi(
+                $pengelola->reject(fn (User $user): bool => $user->is($peminjaman->pemohon)),
+                new PeminjamanStatusNotification(
+                    'Pengajuan terdampak keterlambatan',
+                    "Stok untuk pengajuan {$peminjaman->nomor} ({$jadwal}) tidak mencukupi karena {$terlambat->nomor} terlambat. "
+                        .'Geser jadwal atau ganti unit sesuai kesepakatan dengan pemohon.',
+                    $peminjaman->nomor,
+                    'penyerahan.index',
+                    ['pilih' => $peminjaman->nomor],
+                ),
+            );
+        }
+
+        return $terdampak;
+    }
+
+    /**
      * @param  EloquentCollection<int, Peminjaman>  $daftar
      * @return Collection<int, array<string, mixed>>
      */
@@ -355,6 +549,16 @@ final class DemoData
     }
 
     /**
+     * Atasan/Kabag aktif. Setiap Atasan berwenang memutus semua pengajuan, sehingga semuanya diberi tahu.
+     *
+     * @return EloquentCollection<int, User>
+     */
+    private static function semuaAtasan(): EloquentCollection
+    {
+        return User::query()->where('peran', Peran::Atasan->value)->where('aktif', true)->get();
+    }
+
+    /**
      * @param  iterable<User>  $penerima
      */
     private static function kirimNotifikasi(iterable $penerima, PeminjamanStatusNotification $notifikasi): void
@@ -380,16 +584,11 @@ final class DemoData
         $nomor = $peminjaman->nomor;
         $namaInventaris = $peminjaman->inventaris->nama;
         $pengelola = User::query()->where('peran', Peran::Pengelola->value)->get();
-        $atasan = $peminjaman->unit_kerja_id === null
-            ? collect()
-            : User::query()->where('peran', Peran::Atasan->value)
-                ->where('unit_kerja_id', $peminjaman->unit_kerja_id)
-                ->get();
 
         switch ($status) {
             case StatusPeminjaman::Menunggu:
                 self::kirimNotifikasi(
-                    $atasan,
+                    self::semuaAtasan(),
                     new PeminjamanStatusNotification(
                         'Pengajuan ulang menunggu persetujuan',
                         "Pengajuan {$nomor} ({$namaInventaris}) diajukan ulang oleh {$pemohon->name} dan perlu diperiksa.",

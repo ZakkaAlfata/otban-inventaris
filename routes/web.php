@@ -29,6 +29,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('inventaris/kelola', 'pages::inventaris.kelola')->name('inventaris.kelola');
     Route::livewire('penyerahan', 'pages::penyerahan.index')->name('penyerahan.index');
     Route::livewire('pengembalian', 'pages::pengembalian.index')->name('pengembalian.index');
+    Route::livewire('keterlambatan', 'pages::keterlambatan.index')->name('keterlambatan.index');
     Route::livewire('laporan', 'pages::laporan.index')->name('laporan.index');
     Route::get('laporan/unduh/{format}', UnduhLaporanController::class)
         ->whereIn('format', ['pdf', 'excel'])

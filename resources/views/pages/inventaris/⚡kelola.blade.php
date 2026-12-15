@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /*
@@ -30,7 +31,18 @@ new #[Title('Kelola Inventaris')] class extends Component {
 
     public string $status = 'tersedia';
 
+    public int|string $tidakLayak = 0;
+
     public ?int $nonaktifId = null;
+
+    #[Url(as: 'q')]
+    public string $cari = '';
+
+    #[Url(as: 'jenis')]
+    public string $filterJenis = '';
+
+    #[Url(as: 'kondisi')]
+    public string $filterKondisi = '';
 
     /**
      * Dijalankan pada setiap permintaan (termasuk aksi Livewire), bukan hanya saat halaman dibuka.
@@ -50,6 +62,28 @@ new #[Title('Kelola Inventaris')] class extends Component {
     }
 
     /**
+     * Daftar yang ditampilkan di tabel setelah pencarian dan filter jenis/kondisi (Storyboard 5.13).
+     *
+     * @return Collection<int, Inventaris>
+     */
+    #[Computed]
+    public function tampil(): Collection
+    {
+        $cari = mb_strtolower(trim($this->cari));
+
+        return $this->daftar
+            ->when($cari !== '', fn (Collection $c) => $c->filter(fn (Inventaris $i): bool => str_contains(mb_strtolower($i->nama.' '.$i->kode.' '.$i->lokasi), $cari)))
+            ->when($this->filterJenis !== '', fn (Collection $c) => $c->where('jenis_inventaris_id', (int) $this->filterJenis))
+            ->when($this->filterKondisi !== '', fn (Collection $c) => $c->filter(fn (Inventaris $i): bool => $i->kondisi->value === $this->filterKondisi))
+            ->values();
+    }
+
+    public function resetFilter(): void
+    {
+        $this->reset('cari', 'filterJenis', 'filterKondisi');
+    }
+
+    /**
      * @return Collection<int, JenisInventaris>
      */
     #[Computed]
@@ -60,7 +94,7 @@ new #[Title('Kelola Inventaris')] class extends Component {
 
     public function tambah(): void
     {
-        $this->reset('ubahId', 'nama', 'jenis', 'jumlah', 'lokasi', 'kondisi', 'status');
+        $this->reset('ubahId', 'nama', 'jenis', 'jumlah', 'lokasi', 'kondisi', 'status', 'tidakLayak');
         $this->resetErrorBag();
         $this->js("document.getElementById('form-inventaris').scrollIntoView({behavior: 'smooth'}); document.getElementById('nama').focus()");
     }
@@ -77,6 +111,7 @@ new #[Title('Kelola Inventaris')] class extends Component {
         $this->lokasi = $i->lokasi;
         $this->kondisi = $i->kondisi->value;
         $this->status = $i->status->value;
+        $this->tidakLayak = $i->jumlah_tidak_layak;
         $this->js("document.getElementById('form-inventaris').scrollIntoView({behavior: 'smooth'})");
     }
 
@@ -89,15 +124,26 @@ new #[Title('Kelola Inventaris')] class extends Component {
             'lokasi' => ['required', 'string', 'max:120'],
             'kondisi' => ['required', Rule::enum(KondisiInventaris::class)],
             'status' => ['required', Rule::enum(StatusInventaris::class)],
-        ], attributes: ['jenis' => 'kategori']);
+            'tidakLayak' => ['nullable', 'integer', 'min:0', 'lte:jumlah'],
+        ], [
+            'tidakLayak.lte' => 'Unit tidak layak tidak boleh melebihi jumlah.',
+        ], ['jenis' => 'kategori', 'tidakLayak' => 'unit tidak layak']);
 
-        // Kondisi rusak/hilang atau status selain Tersedia otomatis membuat barang Tidak Tersedia (catatan Figma).
         $kondisi = KondisiInventaris::from($this->kondisi);
         $status = StatusInventaris::from($this->status);
-        $tidakLayak = $kondisi !== KondisiInventaris::Baik || $status !== StatusInventaris::Tersedia;
+        $jumlah = (int) $this->jumlah;
 
-        if ($tidakLayak && $status === StatusInventaris::Tersedia) {
-            $status = StatusInventaris::TidakTersedia;
+        // Unit yang tidak dapat dipinjam (SKPL aturan bisnis 3): semua unit bila barang ditarik (Tidak Tersedia),
+        // nol bila semuanya baik, selain itu sesuai isian; isian 0 pada barang rusak/perbaikan berarti semua unit.
+        $tidakLayak = match (true) {
+            $status === StatusInventaris::TidakTersedia => $jumlah,
+            $kondisi === KondisiInventaris::Baik && $status === StatusInventaris::Tersedia => 0,
+            default => (int) $this->tidakLayak ?: $jumlah,
+        };
+
+        // Barang yang seluruh unitnya tidak layak otomatis Tidak Tersedia; bila hanya sebagian, berstatus Perbaikan.
+        if ($status === StatusInventaris::Tersedia && $tidakLayak > 0) {
+            $status = $tidakLayak >= $jumlah ? StatusInventaris::TidakTersedia : StatusInventaris::Perbaikan;
         }
 
         $inventaris = $this->ubahId ? Inventaris::findOrFail($this->ubahId) : new Inventaris;
@@ -111,8 +157,8 @@ new #[Title('Kelola Inventaris')] class extends Component {
         $inventaris->fill([
             'nama' => trim($this->nama),
             'jenis_inventaris_id' => $jenis->id,
-            'jumlah_total' => (int) $this->jumlah,
-            'jumlah_tidak_layak' => $tidakLayak ? (int) $this->jumlah : 0,
+            'jumlah_total' => $jumlah,
+            'jumlah_tidak_layak' => $tidakLayak,
             'lokasi' => trim($this->lokasi),
             'kondisi' => $kondisi,
             'status' => $status,
@@ -120,8 +166,8 @@ new #[Title('Kelola Inventaris')] class extends Component {
 
         Flux::toast(variant: 'success', text: $this->ubahId ? 'Data inventaris diperbarui.' : "Inventaris baru ditambahkan dengan kode {$inventaris->kode}.");
 
-        $this->reset('ubahId', 'nama', 'jenis', 'jumlah', 'lokasi', 'kondisi', 'status');
-        unset($this->daftar);
+        $this->reset('ubahId', 'nama', 'jenis', 'jumlah', 'lokasi', 'kondisi', 'status', 'tidakLayak');
+        unset($this->daftar, $this->tampil);
     }
 
     public function konfirmasiNonaktif(int $id): void
@@ -135,7 +181,7 @@ new #[Title('Kelola Inventaris')] class extends Component {
         Inventaris::findOrFail($id)->update(['aktif' => $aktif]);
         $this->modal('nonaktifkan')->close();
         Flux::toast(variant: 'success', text: $aktif ? 'Inventaris diaktifkan kembali.' : 'Inventaris dinonaktifkan dan tidak tampil pada pengajuan baru.');
-        unset($this->daftar);
+        unset($this->daftar, $this->tampil);
     }
 }; ?>
 
@@ -144,11 +190,37 @@ new #[Title('Kelola Inventaris')] class extends Component {
         <flux:button wire:click="tambah" variant="primary" class="btn-otban h-[38px] w-full sm:w-[250px]">+ Tambah Inventaris</flux:button>
     </x-page-heading>
 
-    <div class="overflow-x-auto">
+    <div class="card-otban mb-4 grid gap-4 px-[18px] pt-3 pb-4 md:grid-cols-[1fr_220px_200px_auto] md:items-end">
+        <div>
+            <label for="cari" class="label-otban">Cari Inventaris</label>
+            <input id="cari" type="search" wire:model.live.debounce.300ms="cari" placeholder="Nama, kode, atau lokasi" class="input-otban">
+        </div>
+        <div>
+            <label for="filterJenis" class="label-otban">Kategori</label>
+            <select id="filterJenis" wire:model.live="filterJenis" class="input-otban">
+                <option value="">Semua kategori</option>
+                @foreach ($this->jenisInventaris as $j)<option value="{{ $j->id }}">{{ $j->nama }}</option>@endforeach
+            </select>
+        </div>
+        <div>
+            <label for="filterKondisi" class="label-otban">Kondisi</label>
+            <select id="filterKondisi" wire:model.live="filterKondisi" class="input-otban">
+                <option value="">Semua kondisi</option>
+                @foreach (\App\Enums\KondisiInventaris::cases() as $k)<option value="{{ $k->value }}">{{ $k->label() }}</option>@endforeach
+            </select>
+        </div>
+        <div class="h-[38px] content-center">
+            @if ($cari !== '' || $filterJenis !== '' || $filterKondisi !== '')
+                <button type="button" wire:click="resetFilter" class="text-[13px] font-semibold text-otban-muted hover:text-otban-link">Reset</button>
+            @endif
+        </div>
+    </div>
+
+    <div class="overflow-x-auto" wire:loading.class="opacity-60">
         <table class="table-otban">
             <thead><tr><th>Kode</th><th>Nama Inventaris</th><th>Kategori</th><th>Lokasi</th><th>Jumlah</th><th>Kondisi</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
-                @foreach ($this->daftar as $i)
+                @forelse ($this->tampil as $i)
                     <tr wire:key="inv-{{ $i->id }}" @class(['opacity-60' => ! $i->aktif, '[&>td]:bg-[#eef3fb]!' => $ubahId === $i->id])>
                         <td class="py-[22px]!">{{ $i->kode }}</td>
                         <td>{{ $i->nama }}</td>
@@ -172,7 +244,9 @@ new #[Title('Kelola Inventaris')] class extends Component {
                             @endif
                         </td>
                     </tr>
-                @endforeach
+                @empty
+                    <tr><td colspan="8" class="py-8! text-center text-otban-muted">Data tidak ditemukan.</td></tr>
+                @endforelse
             </tbody>
         </table>
     </div>
@@ -216,9 +290,17 @@ new #[Title('Kelola Inventaris')] class extends Component {
                     @foreach (\App\Enums\StatusInventaris::cases() as $s)<option value="{{ $s->value }}">{{ $s->label() }}</option>@endforeach
                 </select>
             </div>
+            <div>
+                <label for="tidakLayak" class="label-otban">Unit Tidak Layak</label>
+                <input id="tidakLayak" type="number" min="0" wire:model="tidakLayak" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('tidakLayak')])>
+                @error('tidakLayak') <p class="mt-1 text-[11px] font-semibold text-[#dc2626]">{{ $message }}</p> @enderror
+            </div>
         </div>
 
-        <p class="mt-2 text-[11px] text-otban-text">Kondisi rusak atau status perbaikan otomatis membuat barang Tidak Tersedia.</p>
+        <p class="mt-2 text-[11px] text-otban-text">
+            Bila hanya sebagian unit rusak atau diperbaiki, isi jumlahnya di Unit Tidak Layak; sisanya tetap bisa dipinjam.
+            Isian 0 pada barang rusak/perbaikan berarti semua unit. Kondisi Baik + status Tersedia berarti semua unit layak.
+        </p>
 
         <div class="mt-3 flex justify-end gap-3 sm:pe-[130px]">
             @if ($ubahId)

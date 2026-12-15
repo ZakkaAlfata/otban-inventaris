@@ -23,7 +23,13 @@ class UnduhLaporanController extends Controller
 
         $mulai = $this->tanggal($request->query('mulai'), CarbonImmutable::today()->subDays(30));
         $selesai = $this->tanggal($request->query('selesai'), CarbonImmutable::today());
-        $laporan = Laporan::buat((string) $request->query('jenis', 'daftar'), $mulai, $selesai, (string) $request->query('unit', ''));
+        $laporan = Laporan::buat(
+            (string) $request->query('jenis', 'daftar'),
+            $mulai,
+            $selesai,
+            (string) $request->query('unit', ''),
+            (string) $request->query('kategori', ''),
+        );
 
         $nama = 'laporan-'.str($laporan['judul'])->slug().'-'.$mulai->format('Ymd').'-'.$selesai->format('Ymd');
 

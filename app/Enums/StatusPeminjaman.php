@@ -73,10 +73,11 @@ enum StatusPeminjaman: string
     }
 
     /**
-     * Pemohon boleh membatalkan selama inventaris belum diserahkan (SKPL aturan bisnis 10).
+     * Pemohon hanya boleh membatalkan pengajuan yang masih Menunggu Persetujuan (SKPL use case Batalkan Pengajuan,
+     * Tabel 4.6). Pengajuan Disetujui hanya dapat dibatalkan Pengelola Inventaris bila barang rusak sebelum diserahkan.
      */
     public function dapatDibatalkan(): bool
     {
-        return in_array($this, [self::Menunggu, self::Disetujui], true);
+        return $this === self::Menunggu;
     }
 }

@@ -20,6 +20,9 @@ new #[Title('Status & Riwayat')] class extends Component {
     #[Url]
     public string $status = '';
 
+    #[Url]
+    public string $jenis = '';
+
     /** Jumlah hari ke belakang berdasarkan tanggal pengajuan; kosong = semua. */
     #[Url]
     public string $periode = '';
@@ -30,6 +33,7 @@ new #[Title('Status & Riwayat')] class extends Component {
         return DemoData::peminjamanSaya()
             ->when($this->cari !== '', fn ($c) => $c->filter(fn ($p) => str_contains(mb_strtolower($p['inventaris'].' '.$p['nomor']), mb_strtolower($this->cari))))
             ->when($this->status !== '', fn ($c) => $c->filter(fn ($p) => $p['status']->value === $this->status))
+            ->when($this->jenis !== '', fn ($c) => $c->where('jenis', $this->jenis))
             ->when($this->periode !== '', fn ($c) => $c->filter(fn ($p) => $p['diajukan']->gte(CarbonImmutable::today()->subDays((int) $this->periode))))
             ->sortByDesc('nomor')
             ->values();
@@ -37,7 +41,7 @@ new #[Title('Status & Riwayat')] class extends Component {
 
     public function resetFilter(): void
     {
-        $this->reset('cari', 'status', 'periode');
+        $this->reset('cari', 'status', 'jenis', 'periode');
     }
 }; ?>
 
@@ -47,7 +51,7 @@ new #[Title('Status & Riwayat')] class extends Component {
     <form wire:submit="$refresh" class="card-otban px-[18px] pt-3.5 pb-4">
         <h2 class="mb-3 text-base font-semibold text-otban-text">Cari dan filter riwayat</h2>
 
-        <div class="grid gap-4 md:grid-cols-[300fr_220fr_220fr_1fr] md:items-end">
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-[260fr_190fr_200fr_190fr_1fr] xl:items-end">
             <div>
                 <label for="cari" class="label-otban">Inventaris/Fasilitas</label>
                 <input id="cari" type="search" wire:model="cari" placeholder="Masukkan Inventaris/Fasilitas" class="input-otban">
@@ -62,6 +66,15 @@ new #[Title('Status & Riwayat')] class extends Component {
                 </select>
             </div>
             <div>
+                <label for="jenis" class="label-otban">Jenis Inventaris</label>
+                <select id="jenis" wire:model="jenis" class="input-otban">
+                    <option value="">Semua jenis</option>
+                    @foreach (\App\Support\DemoData::jenis() as $j)
+                        <option value="{{ $j }}">{{ $j }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
                 <label for="periode" class="label-otban">Periode</label>
                 <select id="periode" wire:model="periode" class="input-otban">
                     <option value="">Pilih periode</option>
@@ -70,8 +83,8 @@ new #[Title('Status & Riwayat')] class extends Component {
                     <option value="90">90 hari terakhir</option>
                 </select>
             </div>
-            <div class="flex items-center gap-3 md:justify-end md:pe-[30px]">
-                @if ($cari !== '' || $status !== '' || $periode !== '')
+            <div class="flex items-center gap-3 md:justify-end">
+                @if ($cari !== '' || $status !== '' || $jenis !== '' || $periode !== '')
                     <button type="button" wire:click="resetFilter" class="text-[13px] font-semibold text-otban-muted hover:text-otban-link">Reset</button>
                 @endif
                 <flux:button type="submit" variant="primary" class="btn-otban h-[38px] w-full md:w-[150px]">Terapkan</flux:button>
@@ -106,7 +119,7 @@ new #[Title('Status & Riwayat')] class extends Component {
                 @empty
                     <tr>
                         <td colspan="6" class="text-center text-otban-muted">
-                            {{ $cari || $status || $periode ? 'Tidak ada pengajuan yang sesuai filter.' : 'Belum ada riwayat peminjaman.' }}
+                            {{ $cari || $status || $jenis || $periode ? 'Tidak ada pengajuan yang sesuai filter.' : 'Belum ada riwayat peminjaman.' }}
                         </td>
                     </tr>
                 @endforelse

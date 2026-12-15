@@ -92,6 +92,7 @@
                 @if ($peran === Peran::Pengelola)
                     <x-nav-item :href="route('penyerahan.index')" icon="arrows-right-left" :active="request()->routeIs('penyerahan.*')">Penyerahan</x-nav-item>
                     <x-nav-item :href="route('pengembalian.index')" icon="arrow-uturn-left" :active="request()->routeIs('pengembalian.*')">Pengembalian</x-nav-item>
+                    <x-nav-item :href="route('keterlambatan.index')" icon="exclamation-triangle" :active="request()->routeIs('keterlambatan.*')">Keterlambatan</x-nav-item>
                     <x-nav-item :href="route('laporan.index')" icon="chart-bar" :active="request()->routeIs('laporan.*')">Laporan</x-nav-item>
                     <x-nav-item :href="route('pengguna.index')" icon="users" :active="request()->routeIs('pengguna.*')">Data Pengguna</x-nav-item>
                 @endif

@@ -96,6 +96,24 @@ new #[Title('Dashboard')] class extends Component {
         };
     }
 
+    /**
+     * Pemakaian inventaris hari ini yang dapat dipantau seluruh pegawai (SKPL kebutuhan 11, Storyboard 5.2):
+     * peminjaman yang mengunci jadwal dan beririsan dengan hari ini, termasuk yang masih terlambat.
+     */
+    #[Computed]
+    public function pemakaianHariIni(): Collection
+    {
+        $awal = CarbonImmutable::today();
+        $akhir = $awal->endOfDay();
+
+        return DemoData::peminjaman()
+            ->filter(fn (array $p): bool => in_array($p['status'], StatusPeminjaman::pengunciJadwal(), true)
+                && $p['mulai']->lte($akhir)
+                && ($p['status'] === StatusPeminjaman::Terlambat || $p['selesai']->gt($awal)))
+            ->sortBy('mulai')
+            ->values();
+    }
+
     #[Computed]
     public function notifikasiTerbaru(): Collection
     {
@@ -165,6 +183,27 @@ new #[Title('Dashboard')] class extends Component {
                     </tbody>
                     @break
             @endswitch
+        </table>
+    </div>
+
+    <h2 class="section-title-otban mt-[30px] mb-3">Pemakaian Inventaris Hari Ini</h2>
+    <div class="overflow-x-auto">
+        <table class="table-otban">
+            <thead><tr><th class="w-[24%]">Inventaris/Fasilitas</th><th class="w-[22%]">Waktu</th><th class="w-[22%]">Kegiatan</th><th class="w-[20%]">Pemakai</th><th>Status</th></tr></thead>
+            <tbody>
+                @forelse ($this->pemakaianHariIni as $p)
+                    @php($beda = ! $p['mulai']->isSameDay($p['selesai']))
+                    <tr wire:key="hari-ini-{{ $p['nomor'] }}">
+                        <td>{{ $p['inventaris'] }} @if ($p['jumlah'] > 1)<span class="text-otban-muted">({{ $p['jumlah'] }} unit)</span>@endif</td>
+                        <td>{{ $p['mulai']->translatedFormat($beda ? 'd M, H.i' : 'H.i') }} – {{ $p['selesai']->translatedFormat($beda ? 'd M, H.i' : 'H.i') }}</td>
+                        <td>{{ $p['kegiatan'] }}</td>
+                        <td>{{ $p['pemohon'] }}<span class="block text-[11px] text-otban-muted">{{ $p['unit'] }}</span></td>
+                        <td><x-status-badge :status="$p['status']" singkat /></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5" class="text-center text-otban-muted">Tidak ada inventaris yang dipakai hari ini.</td></tr>
+                @endforelse
+            </tbody>
         </table>
     </div>
 

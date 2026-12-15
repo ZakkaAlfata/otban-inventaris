@@ -61,3 +61,8 @@ function pegawaiContoh(): User
 {
     return User::where('email', 'test@example.com')->firstOrFail();
 }
+
+function pengelolaContoh(): User
+{
+    return User::where('email', 'rudi@otban3.go.id')->firstOrFail();
+}

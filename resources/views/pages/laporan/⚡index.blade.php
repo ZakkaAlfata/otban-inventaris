@@ -25,6 +25,9 @@ new #[Title('Laporan')] class extends Component {
     #[Url]
     public string $unit = '';
 
+    #[Url]
+    public string $kategori = '';
+
     /**
      * Dijalankan pada setiap permintaan (termasuk aksi Livewire), bukan hanya saat halaman dibuka.
      */
@@ -65,7 +68,7 @@ new #[Title('Laporan')] class extends Component {
             [$mulai, $selesai] = [CarbonImmutable::today()->subDays(30), CarbonImmutable::today()];
         }
 
-        return Laporan::buat($this->jenis, $mulai, $selesai, $this->unit);
+        return Laporan::buat($this->jenis, $mulai, $selesai, $this->unit, $this->kategori);
     }
 
     public function hariAktif(): ?int
@@ -87,7 +90,7 @@ new #[Title('Laporan')] class extends Component {
 
     <form wire:submit="tampilkan" class="card-otban px-[18px] pt-2 pb-3" novalidate>
         <h2 class="text-base font-semibold text-otban-text">Filter Laporan</h2>
-        <div class="mt-2 grid gap-x-5 gap-y-3 md:grid-cols-[240fr_240fr_240fr_200fr_1fr] md:items-start">
+        <div class="mt-2 grid gap-x-5 gap-y-3 md:grid-cols-2 xl:grid-cols-[200fr_200fr_220fr_200fr_200fr_1fr] xl:items-start">
             <div>
                 <label for="mulai" class="label-otban">Tanggal Mulai</label>
                 <input id="mulai" type="date" wire:model="mulai" @class(['input-otban', 'border-[#dc2626]!' => $errors->has('mulai')])>
@@ -118,7 +121,14 @@ new #[Title('Laporan')] class extends Component {
                     @foreach (\App\Support\DemoData::unitKerja() as $u)<option value="{{ $u }}">{{ $u }}</option>@endforeach
                 </select>
             </div>
-            <div class="md:pt-[21px]">
+            <div>
+                <label for="kategori" class="label-otban">Jenis Inventaris</label>
+                <select id="kategori" wire:model="kategori" class="input-otban">
+                    <option value="">Semua</option>
+                    @foreach (\App\Support\DemoData::jenis() as $j)<option value="{{ $j }}">{{ $j }}</option>@endforeach
+                </select>
+            </div>
+            <div class="xl:pt-[21px]">
                 <flux:button type="submit" variant="primary" class="btn-otban h-[38px] w-full">Tampilkan</flux:button>
             </div>
         </div>
@@ -132,6 +142,27 @@ new #[Title('Laporan')] class extends Component {
             <x-stat-card ringkas :value="$nilai" :label="array_keys($l['ringkasan'])[$i]" :color="['#1e3a8a', '#0f766e', '#a16207', '#9d174d'][$i]" />
         @endforeach
     </div>
+
+    {{-- Grafik batang horizontal satu seri: nilai ditulis di ujung batang, detail di tabel rekap. --}}
+    @php($puncak = max(1, ...array_column($l['grafik'], 'nilai')))
+    <h2 class="section-title-otban mt-7 mb-3">Grafik Jumlah Peminjaman per Jenis Inventaris</h2>
+    <figure class="card-otban px-[18px] py-4" role="img"
+            aria-label="Jumlah peminjaman per jenis inventaris, {{ $l['periode'] }}: {{ collect($l['grafik'])->map(fn ($g) => $g['label'].' '.$g['nilai'])->implode(', ') }}">
+        <div class="space-y-3" wire:loading.class="opacity-60">
+            @foreach ($l['grafik'] as $g)
+                <div class="group grid grid-cols-[minmax(120px,190px)_1fr] items-center gap-3" title="{{ $g['label'] }}: {{ $g['nilai'] }} peminjaman">
+                    <span class="truncate text-[13px] text-otban-text">{{ $g['label'] }}</span>
+                    <div class="flex items-center gap-2">
+                        @if ($g['nilai'] > 0)
+                            <div class="h-[18px] rounded-e-[4px] bg-[#102a83] transition-opacity group-hover:opacity-80" style="width: {{ round($g['nilai'] / $puncak * 100, 2) }}%"></div>
+                        @endif
+                        <span class="text-[12px] font-semibold text-otban-ink">{{ $g['nilai'] }}</span>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        <figcaption class="mt-3 text-[11px] text-otban-muted">Berdasarkan tanggal mulai peminjaman pada periode {{ $l['periode'] }}. Rincian angka tersedia pada laporan "Rekap per Jenis Inventaris".</figcaption>
+    </figure>
 
     <div class="mt-7 mb-3 flex flex-wrap items-end justify-between gap-2">
         <h2 class="section-title-otban">Hasil Laporan</h2>
@@ -161,7 +192,7 @@ new #[Title('Laporan')] class extends Component {
         </table>
     </div>
 
-    @php($q = ['jenis' => $jenis, 'mulai' => $mulai, 'selesai' => $selesai, 'unit' => $unit])
+    @php($q = ['jenis' => $jenis, 'mulai' => $mulai, 'selesai' => $selesai, 'unit' => $unit, 'kategori' => $kategori])
     <div class="mt-6 flex flex-wrap justify-end gap-5">
         <flux:button :href="route('laporan.unduh', ['format' => 'pdf'] + $q)" variant="primary" class="btn-otban h-[38px] w-[130px]" icon="document-arrow-down">Unduh PDF</flux:button>
         <flux:button :href="route('laporan.unduh', ['format' => 'excel'] + $q)" variant="primary" class="btn-otban h-[38px] w-[150px]" icon="table-cells">Unduh Excel</flux:button>
