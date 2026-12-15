@@ -22,13 +22,19 @@ new #[Title('Notifikasi')] class extends Component {
 
     public function tandaiSemuaDibaca(): void
     {
-        auth()->user()->unreadNotifications()->update(['read_at' => now()]);
+        $pengguna = auth()->user();
+        abort_unless($pengguna instanceof User, 403);
+
+        $pengguna->unreadNotifications()->update(['read_at' => now()]);
         unset($this->daftar);
     }
 
     public function buka(string $id): void
     {
-        $notifikasi = auth()->user()->notifications()->whereKey($id)->firstOrFail();
+        $pengguna = auth()->user();
+        abort_unless($pengguna instanceof User, 403);
+
+        $notifikasi = $pengguna->notifications()->whereKey($id)->firstOrFail();
         $notifikasi->markAsRead();
 
         $url = $notifikasi->data['url'] ?? route('peminjaman.index');
