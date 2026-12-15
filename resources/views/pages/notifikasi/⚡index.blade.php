@@ -25,7 +25,9 @@ new #[Title('Notifikasi')] class extends Component {
         $pengguna = auth()->user();
         abort_unless($pengguna instanceof User, 403);
 
-        $pengguna->unreadNotifications()->update(['read_at' => now()]);
+        $pengguna->unreadNotifications()->get()->each(
+            fn ($notifikasi) => $notifikasi->markAsRead(),
+        );
         unset($this->daftar);
     }
 
@@ -38,7 +40,7 @@ new #[Title('Notifikasi')] class extends Component {
         $notifikasi->markAsRead();
 
         $url = $notifikasi->data['url'] ?? route('peminjaman.index');
-        $this->redirect($url, navigate: true);
+        $this->redirect($url);
     }
 }; ?>
 
