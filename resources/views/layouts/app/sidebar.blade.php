@@ -47,7 +47,7 @@
                         {{-- Reset data contoh hanya tersedia untuk Pengelola di lingkungan lokal/testing. --}}
                         @if (app()->environment(['local', 'testing']) && $peran === Peran::Pengelola)
                             <form method="POST" action="{{ route('data-contoh.reset') }}" class="w-full"
-                                  x-on:submit="if (! confirm('Kembalikan semua peminjaman dan inventaris contoh ke kondisi awal? Peminjaman yang dibuat selama uji coba akan terhapus.')) $event.preventDefault()">
+                                  x-on:submit="if (! confirm('Kembalikan data contoh ke kondisi awal? Data peminjaman dan inventaris operasional akan dipertahankan.')) $event.preventDefault()">
                                 @csrf
                                 <flux:menu.item as="button" type="submit" icon="arrow-path" class="w-full cursor-pointer">Reset data contoh</flux:menu.item>
                             </form>
