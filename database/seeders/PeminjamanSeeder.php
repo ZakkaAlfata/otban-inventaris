@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\KondisiInventaris;
 use App\Enums\StatusPeminjaman;
+use App\Models\Inventaris;
 use App\Models\Peminjaman;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -26,6 +27,24 @@ class PeminjamanSeeder extends Seeder
         foreach ($this->data() as $baris) {
             $pemohon = $pengguna[$baris['pemohon']];
             $status = $baris['status'];
+
+            // Fixture demo hanya boleh mengacu pada inventaris yang memang ditandai demo.
+            $inventaris = Inventaris::query()
+                ->whereKey($baris['inventaris_id'])
+                ->where('is_demo', true)
+                ->first();
+
+            if ($inventaris === null) {
+                continue;
+            }
+
+            // Jangan menambahkan peminjaman demo ke inventaris yang sedang dipakai transaksi operasional.
+            if (Peminjaman::query()
+                ->where('inventaris_id', $inventaris->id)
+                ->where('is_demo', false)
+                ->exists()) {
+                continue;
+            }
 
             $peminjaman = Peminjaman::query()->firstOrNew(['nomor' => $baris['nomor']]);
 
