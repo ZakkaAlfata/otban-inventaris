@@ -11,6 +11,7 @@ use App\Models\JenisInventaris;
 use App\Models\Peminjaman;
 use App\Models\UnitKerja;
 use App\Models\User;
+use App\Notifications\PeminjamanStatusNotification;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Seeders\InventarisSeeder;
@@ -25,12 +26,10 @@ use Illuminate\Support\Facades\DB;
  * Inventaris dan peminjaman dibaca/ditulis ke database dan dikembalikan sebagai array dengan bentuk
  * yang sama seperti pada tahap prototipe, sehingga halaman tidak perlu diubah.
  *
- * SEMENTARA: notifikasi masih contoh di sesi sampai Tahap 4 (notifikasi Laravel).
+ * Notifikasi disimpan permanen melalui Laravel Database Notifications dan dibatasi per pengguna.
  */
 final class DemoData
 {
-    private const SESI = 'demo';
-
     // ------------------------------------------------------------------ Referensi
 
     /**
@@ -175,7 +174,7 @@ final class DemoData
         $pengguna = auth()->user();
         abort_unless($pengguna instanceof User, 403);
 
-        return DB::transaction(function () use ($data, $pengguna): string {
+        $nomor = DB::transaction(function () use ($data, $pengguna): string {
             $peminjaman = Peminjaman::query()->create($data + [
                 'nomor' => Peminjaman::nomorBerikutnya(),
                 'pemohon_id' => $pengguna->id,
@@ -187,6 +186,26 @@ final class DemoData
 
             return $peminjaman->nomor;
         });
+
+        $peminjaman = Peminjaman::query()->with('inventaris')->where('nomor', $nomor)->firstOrFail();
+        $atasan = $peminjaman->unit_kerja_id === null
+            ? collect()
+            : User::query()->where('peran', Peran::Atasan->value)
+                ->where('unit_kerja_id', $peminjaman->unit_kerja_id)
+                ->get();
+
+        self::kirimNotifikasi(
+            $atasan,
+            new PeminjamanStatusNotification(
+                'Pengajuan baru menunggu persetujuan',
+                "Pengajuan {$nomor} ({$peminjaman->inventaris->nama}) dari {$pengguna->name} perlu diperiksa dan diputuskan.",
+                $nomor,
+                'persetujuan.index',
+                ['pilih' => $nomor],
+            ),
+        );
+
+        return $nomor;
     }
 
     /**
@@ -217,14 +236,22 @@ final class DemoData
             }
         }
 
-        DB::transaction(function () use ($peminjaman, $saya): void {
+        $statusBaru = $peminjaman->status;
+        $statusBerubah = DB::transaction(function () use ($peminjaman, $saya): bool {
             $statusBerubah = $peminjaman->isDirty('status');
             $peminjaman->save();
 
             if ($statusBerubah) {
                 $peminjaman->catatRiwayat($saya, $peminjaman->alasan ?? $peminjaman->catatan_keputusan);
             }
+
+            return $statusBerubah;
         });
+
+        if ($statusBerubah) {
+            $peminjaman->refresh();
+            self::kirimNotifikasiPerubahanStatus($peminjaman, $statusBaru);
+        }
     }
 
     /**
@@ -300,59 +327,184 @@ final class DemoData
     // ------------------------------------------------------------------ Notifikasi
 
     /**
-     * Notifikasi untuk pengguna yang sedang login.
+     * Notifikasi database milik pengguna yang sedang login.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, array{id: string, judul: string, pesan: string, nomor: string, url: string, waktu: CarbonImmutable, dibaca: bool}>
      */
     public static function notifikasi(): Collection
     {
-        $hari = CarbonImmutable::today();
-        $dibaca = self::idDibaca();
+        $pengguna = auth()->user();
 
-        $dasar = [
-            ['id' => 1, 'judul' => 'Pengajuan terkirim', 'pesan' => 'Pengajuan PGJ-2026-0015 (Laptop Dinas 14 inci) terkirim dan menunggu persetujuan Atasan/Kabag.', 'nomor' => 'PGJ-2026-0015', 'waktu' => $hari->subDay()->setTime(10, 24), 'dibaca' => false],
-            ['id' => 2, 'judul' => 'Pengingat pengembalian', 'pesan' => 'Proyektor Epson dijadwalkan kembali hari ini pukul 11.00.', 'nomor' => 'PGJ-2026-0012', 'waktu' => $hari->setTime(7, 0), 'dibaca' => false],
-            ['id' => 3, 'judul' => 'Pengajuan disetujui', 'pesan' => 'Pengajuan PGJ-2026-0014 disetujui Atasan. Kendaraan dapat diambil di Pool Kendaraan.', 'nomor' => 'PGJ-2026-0014', 'waktu' => $hari->subDays(2)->setTime(13, 40), 'dibaca' => true],
-            ['id' => 4, 'judul' => 'Pengajuan ditolak', 'pesan' => 'Pengajuan PGJ-2026-0010 ditolak. Alasan: jadwal bentrok. Silakan ajukan ulang.', 'nomor' => 'PGJ-2026-0010', 'waktu' => $hari->subDays(5)->setTime(10, 3), 'dibaca' => true],
-            ['id' => 5, 'judul' => 'Pengajuan dibatalkan Pengelola', 'pesan' => 'Pengajuan PGJ-2026-0005 dibatalkan karena barang rusak saat diperiksa.', 'nomor' => 'PGJ-2026-0005', 'waktu' => $hari->subDays(16)->setTime(10, 0), 'dibaca' => true],
-        ];
-
-        $semua = [];
-        foreach ([...$dasar, ...array_values(self::sesi('notifikasi'))] as $n) {
-            $n['waktu'] = CarbonImmutable::parse($n['waktu']);
-            $n['dibaca'] = $n['dibaca'] || in_array($n['id'], $dibaca, true);
-            $semua[] = $n;
+        if (! $pengguna instanceof User) {
+            return collect();
         }
 
-        return self::koleksi($semua)->sortByDesc('waktu')->values();
-    }
-
-    public static function tambahNotifikasi(string $judul, string $pesan, string $nomor): void
-    {
-        $id = 100 + count(self::sesi('notifikasi'));
-
-        session()->push(self::SESI.'.notifikasi', [
-            'id' => $id, 'judul' => $judul, 'pesan' => $pesan, 'nomor' => $nomor,
-            'waktu' => CarbonImmutable::now()->toIso8601String(), 'dibaca' => false,
-        ]);
-    }
-
-    /**
-     * @param  list<int>  $id
-     */
-    public static function tandaiDibaca(array $id): void
-    {
-        session()->put(self::SESI.'.dibaca', array_values(array_unique([...self::idDibaca(), ...$id])));
+        return $pengguna->notifications()
+            ->latest()
+            ->get()
+            ->map(fn ($notifikasi): array => [
+                'id' => (string) $notifikasi->id,
+                'judul' => (string) ($notifikasi->data['judul'] ?? 'Notifikasi'),
+                'pesan' => (string) ($notifikasi->data['pesan'] ?? ''),
+                'nomor' => (string) ($notifikasi->data['nomor'] ?? ''),
+                'url' => (string) ($notifikasi->data['url'] ?? route('peminjaman.index')),
+                'waktu' => CarbonImmutable::parse($notifikasi->created_at),
+                'dibaca' => $notifikasi->read_at !== null,
+            ])
+            ->values();
     }
 
     /**
-     * @return list<int>
+     * @param  iterable<User>  $penerima
      */
-    private static function idDibaca(): array
+    private static function kirimNotifikasi(iterable $penerima, PeminjamanStatusNotification $notifikasi): void
     {
-        $nilai = session(self::SESI.'.dibaca', []);
+        foreach ($penerima as $pengguna) {
+            $pengguna->notify($notifikasi);
+        }
+    }
 
-        return is_array($nilai) ? array_values(array_map(intval(...), $nilai)) : [];
+    /**
+     * Kirim pemberitahuan ke penerima berdasarkan perubahan status peminjaman.
+     */
+    private static function kirimNotifikasiPerubahanStatus(Peminjaman $peminjaman, StatusPeminjaman $status): void
+    {
+        $peminjaman->loadMissing(['pemohon', 'inventaris']);
+        $pemohon = $peminjaman->pemohon;
+        $nomor = $peminjaman->nomor;
+        $namaInventaris = $peminjaman->inventaris->nama;
+        $pengelola = User::query()->where('peran', Peran::Pengelola->value)->get();
+        $atasan = $peminjaman->unit_kerja_id === null
+            ? collect()
+            : User::query()->where('peran', Peran::Atasan->value)
+                ->where('unit_kerja_id', $peminjaman->unit_kerja_id)
+                ->get();
+
+        switch ($status) {
+            case StatusPeminjaman::Menunggu:
+                self::kirimNotifikasi(
+                    $atasan,
+                    new PeminjamanStatusNotification(
+                        'Pengajuan ulang menunggu persetujuan',
+                        "Pengajuan {$nomor} ({$namaInventaris}) diajukan ulang oleh {$pemohon->name} dan perlu diperiksa.",
+                        $nomor,
+                        'persetujuan.index',
+                        ['pilih' => $nomor],
+                    ),
+                );
+                break;
+
+            case StatusPeminjaman::Disetujui:
+                self::kirimNotifikasi(
+                    [$pemohon],
+                    new PeminjamanStatusNotification(
+                        'Pengajuan disetujui',
+                        "Pengajuan {$nomor} ({$namaInventaris}) telah disetujui Atasan/Kabag.",
+                        $nomor,
+                        'peminjaman.show',
+                        ['nomor' => $nomor],
+                    ),
+                );
+                self::kirimNotifikasi(
+                    $pengelola->reject(fn (User $user): bool => $user->is($pemohon)),
+                    new PeminjamanStatusNotification(
+                        'Pengajuan siap diserahkan',
+                        "Pengajuan {$nomor} ({$namaInventaris}) telah disetujui dan perlu disiapkan untuk penyerahan.",
+                        $nomor,
+                        'penyerahan.index',
+                        ['pilih' => $nomor],
+                    ),
+                );
+                break;
+
+            case StatusPeminjaman::Ditolak:
+                self::kirimNotifikasi(
+                    [$pemohon],
+                    new PeminjamanStatusNotification(
+                        'Pengajuan ditolak',
+                        "Pengajuan {$nomor} ({$namaInventaris}) ditolak. Alasan: ".($peminjaman->alasan ?? 'Tidak ada keterangan.'),
+                        $nomor,
+                        'peminjaman.show',
+                        ['nomor' => $nomor],
+                    ),
+                );
+                break;
+
+            case StatusPeminjaman::Dibatalkan:
+                if ($peminjaman->dibatalkan_oleh === 'Pengelola Inventaris') {
+                    self::kirimNotifikasi(
+                        [$pemohon],
+                        new PeminjamanStatusNotification(
+                            'Pengajuan dibatalkan oleh Pengelola',
+                            "Pengajuan {$nomor} ({$namaInventaris}) dibatalkan. Alasan: ".($peminjaman->alasan ?? 'Tidak ada keterangan.'),
+                            $nomor,
+                            'peminjaman.show',
+                            ['nomor' => $nomor],
+                        ),
+                    );
+                } else {
+                    self::kirimNotifikasi(
+                        $pengelola->reject(fn (User $user): bool => $user->is($pemohon)),
+                        new PeminjamanStatusNotification(
+                            'Pengajuan dibatalkan pemohon',
+                            "Pemohon {$pemohon->name} membatalkan pengajuan {$nomor} ({$namaInventaris}).",
+                            $nomor,
+                            'penyerahan.index',
+                            ['pilih' => $nomor],
+                        ),
+                    );
+                }
+                break;
+
+            case StatusPeminjaman::SedangDipinjam:
+                self::kirimNotifikasi(
+                    [$pemohon],
+                    new PeminjamanStatusNotification(
+                        'Inventaris telah diserahkan',
+                        "{$namaInventaris} untuk pengajuan {$nomor} telah dicatat diserahkan oleh Pengelola Inventaris.",
+                        $nomor,
+                        'peminjaman.show',
+                        ['nomor' => $nomor],
+                    ),
+                );
+                break;
+
+            case StatusPeminjaman::Terlambat:
+                self::kirimNotifikasi(
+                    [$pemohon],
+                    new PeminjamanStatusNotification(
+                        'Peminjaman terlambat',
+                        "Pengembalian {$namaInventaris} untuk pengajuan {$nomor} telah melewati batas waktu.",
+                        $nomor,
+                        'peminjaman.show',
+                        ['nomor' => $nomor],
+                    ),
+                );
+                self::kirimNotifikasi(
+                    $pengelola->reject(fn (User $user): bool => $user->is($pemohon)),
+                    new PeminjamanStatusNotification(
+                        'Peminjaman terlambat',
+                        "Pengajuan {$nomor} ({$namaInventaris}) belum dikembalikan melewati batas waktu.",
+                        $nomor,
+                        'pengembalian.index',
+                        ['pilih' => $nomor],
+                    ),
+                );
+                break;
+
+            case StatusPeminjaman::Selesai:
+                self::kirimNotifikasi(
+                    [$pemohon],
+                    new PeminjamanStatusNotification(
+                        'Pengembalian tercatat',
+                        "Pengembalian {$namaInventaris} untuk pengajuan {$nomor} telah dicatat.",
+                        $nomor,
+                        'peminjaman.show',
+                        ['nomor' => $nomor],
+                    ),
+                );
+                break;
+        }
     }
 
     // ------------------------------------------------------------------ Lain-lain
@@ -374,7 +526,6 @@ final class DemoData
             }
         });
 
-        session()->forget(self::SESI);
     }
 
     private static function idSaya(): ?int
@@ -392,18 +543,6 @@ final class DemoData
         $pengguna = auth()->user();
 
         return $pengguna instanceof User ? ($pengguna->unitKerja->nama ?? '-') : '-';
-    }
-
-    /**
-     * Baca satu bagian data contoh di sesi sebagai daftar baris.
-     *
-     * @return array<array-key, array<string, mixed>>
-     */
-    private static function sesi(string $bagian): array
-    {
-        $nilai = session(self::SESI.'.'.$bagian, []);
-
-        return is_array($nilai) ? array_filter($nilai, is_array(...)) : [];
     }
 
     /**
